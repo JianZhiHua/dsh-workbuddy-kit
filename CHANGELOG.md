@@ -2,6 +2,21 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.2.3] - 2026-12-15
+
+en: The current account's credits breakdown — grouped by package, expandable, with a forced refresh.
+
+### 新增
+
+- **积分明细**（卡片与设置节共用账号组件）：provider 的 `credits.accounts` 是逐条小包（今天这个账号是 **60 条**、合计 3839），平铺没法看，所以按 `packageName` 合并——合计 `remain/size`、取最近 `expiresAt`、按到期排序，行上显示 `余额 {total}` + `{n} 个包`；点「积分明细」展开逐组 `剩余 x/y · 日期 到期`（无到期时间的组排在最后），底部注明「共 N 个包，按包名合并」。
+- **当前账号默认展开**明细并只有一个「当前」徽标；其他账号折叠，手动折叠会保持。
+- **刷新积分**：按钮直接 `GET /plugins/dsh-workbuddy/status?refresh=1`（provider 用这个参数强制重拉积分），成功后原地替换整份状态文档，其他区块同步更新；失败保留旧数字并提示。provider 不可达时该按钮仍可用——这是恢复路径。
+
+### 说明
+
+- ≤72 小时到期提醒改为基于**合并后的组**计算，避免同一个包被拆成多条时重复告警。
+- 没有 `credits` 的账号（gateway 模式、未登录区域）不渲染余额/条数/明细，不崩。
+
 ## [1.2.2] - 2026-12-15
 
 en: The Settings section gains the account surface it was missing — sign-in, accounts, balances, import/export — and logout.
