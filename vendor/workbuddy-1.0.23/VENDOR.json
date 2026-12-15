@@ -1,0 +1,29 @@
+{
+  "package": "dsh-workbuddy",
+  "version": "1.0.23",
+  "source": "https://github.com/Faide-cyber/dsh-workbuddy",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2026 Faide-cyber",
+  "vendoredAt": "2026-12-15",
+  "hostEntry": "lib/index.js",
+  "provenance": "Copied from the release tarball v1.0.23 as installed in a DSH 0.3.0-rc.2 profile, then patched in place by this bundle before copying.",
+  "patches": [
+    {
+      "id": "contextHeadroom",
+      "why": "Declares each model's context window 0/5/10% above the real one so compaction fires past true capacity instead of a turn that dies on an overflow the upstream would have handled."
+    },
+    {
+      "id": "outputCap",
+      "why": "Clamps max_tokens to the model's own ceiling; an over-cap value makes the upstream answer 11133, which pi-ai does not treat as overflow, so nothing retries."
+    },
+    {
+      "id": "hostContract",
+      "why": "Adds requestImageBudgetCount / maxRequestImages / imageOffloadCountQuantum, required by dsh-llm-pi-ai since 0.2.3; without the divisor every image-bearing request fails with NaN byte budgets."
+    }
+  ],
+  "notVendored": [
+    "lib/client.js — the browser half. This bundle's own card provides the account, import, export, patch, headroom and model-scope surfaces.",
+    "lib/bin.js — the dsh-workbuddy CLI. Mounting the provider in-process covers the Harness side; the CLI is upstream-only."
+  ],
+  "updatePolicy": "Upstream is unmaintained. When a newer release appears, diff its lib/index.js against this copy, carry these three patches over, and bump the directory name."
+}
