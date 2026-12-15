@@ -27,7 +27,35 @@
 | Upstream still declares 0.2.x | After a DSH upgrade its `engines.dsh` no longer matches, the loader skips **every** row it contributes, and accounts and models vanish with nothing in the UI | Widens `engines.dsh` (upper bounds only, the upstream's floor untouched), recomposes that bundle layer, then reports the loader row's real phase and diagnostic |
 | `dsh-llm-pi-ai` requires image-budget fields since 0.2.3 | The older provider ships without `requestImageBudgetCount`, so the divisor is `undefined`, the per-image budget becomes `NaN`, and once a history holds one image **every later turn fails** | Adds `requestImageBudgetCount` / `maxRequestImages` / `imageOffloadCountQuantum` (upstream only fixed this in 1.0.25) |
 
-> Install `dsh-workbuddy` first. This bundle ships no provider: removing it leaves WorkBuddy models working, you just lose the features above.
+## Three ways to get the provider
+
+One install covers all three; the row's `mode` says which one is live.
+
+| mode | where the provider runs | extra install | for whom |
+| --- | --- | --- | --- |
+| `vendor` (**recommended**, self-contained) | **inside this package** (`vendor/workbuddy-1.0.23`, MIT, three fixes pre-applied), mounted by this row through `ctx.plugin()` | nothing | anyone who wants one command and no upstream dependency |
+| `gateway` (**least maintenance long term**) | **buddy-switch's local gateway** (default `http://127.0.0.1:57891/v1`) | run its Docker image or desktop app and sign in there | anyone willing to run one more service so that accounts, refresh, check-in, quota and the upstream fingerprint sanitizer are maintained by an active project |
+| `companion` (default, backwards compatible) | an installed `dsh-workbuddy` package, patched in place by this bundle | the `dsh-workbuddy` package | existing users of that patch stack |
+
+Why `gateway` deserves a look: the two hard parts of talking to WorkBuddy are not model calls — they are (1) the upstream's **literal-fingerprint content check** (`code 11128`, which matches DSH's own `Tokens prefixed by @` line) and (2) the **session header trio** (`X-Conversation-ID` and friends) plus account rotation. `qoder-trae-workbuddy-switch`'s Rust gateway implements both and is actively maintained (`outbound/sanitize.rs` names DSH's fingerprint explicitly). So this bundle only does the Harness-side work: probe `/v1/models`, then write the `workbuddy-gw` provider into `llm-pi-ai` for you (and put the key in the credential store when one is configured) — no hand-edited YAML.
+
+In `vendor` mode the provider is **not** a loader row of its own — it is a child plugin of this row, so the status document reports `vendor.state: mounted` and `provider.row.phase: mounted` with a note saying so. Verified on DSH 0.3.0-rc.2 with the `dsh-workbuddy` bundle disabled: the heartbeat is written again and `/plugins/dsh-workbuddy/{status,control}` move from 404 to 401 (registered, auth-gated).
+
+In `gateway` mode accounts belong to buddy-switch, so the card hides its import/export blocks: writing to a store that is no longer authoritative is worse than not writing.
+
+```yaml
+- id: workbuddy-kit
+  name: dsh-workbuddy-kit
+  config:
+    mode: vendor            # vendor | gateway | companion
+    # gateway:
+    #   baseUrl: http://127.0.0.1:57891/v1
+    #   apiKey: sk-wb-…        # or only apiKeyEnv, served by the credential store
+    #   apiKeyEnv: WORKBUDDY_GATEWAY_KEY
+    allowedHosts: ["dsh.example.com"]
+```
+
+> `companion` needs `dsh-workbuddy` installed; `vendor` needs nothing; `gateway` needs buddy-switch running.
 
 ## Install
 
@@ -67,7 +95,7 @@ Rules that matter:
 
 **Export** writes `workbuddy-accounts-<timestamp>.json` in buddy-switch's flat shape, so accounts can move between the two tools in either direction. That file contains plaintext tokens.
 
-## Staying compatible with 0.3+
+## Staying compatible with 0.3+ (companion mode)
 
 Upstream has not been updated for a long time, so "wait for the upstream to support the new release" is not a plan. This bundle owns that layer:
 
@@ -78,7 +106,7 @@ Upstream has not been updated for a long time, so "wait for the upstream to supp
 
 Container and desktop behave the same; only "who opens the authorization page" differs. In a container there is no browser, so the card hands the URL to *your* browser; on the desktop build the local browser works just as well. Before writing a patched bundle the syntax check prefers `DSH_NODE_EXECUTABLE`, because on the desktop build `process.execPath` is the Electron binary and `--check` would launch the application; when no real Node is available the check is skipped and labelled as skipped rather than faked.
 
-## How the patching behaves
+## How the patching behaves (companion mode)
 
 Both patches rewrite the **installed** `dsh-workbuddy/lib/index.js`, because both values are constructed inside that bundle and are not reachable from another plugin.
 

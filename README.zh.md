@@ -27,7 +27,37 @@
 | 上游停在 0.2.x 的声明里 | DSH 升到 0.3 后 `engines.dsh` 不匹配，Loader 跳过 provider 的**全部**行：插件看着装着、其实没跑，账号和模型一起消失，界面不解释 | 放宽 `engines.dsh`（保留上游写的下界，只抬上界）并重组该 bundle 层；随后报告装载行的真实状态（active / failed + 诊断） |
 | 0.2.3 起 `dsh-llm-pi-ai` 要求新的图片预算字段 | 旧版 provider 不带 `requestImageBudgetCount`，除数是 `undefined` → 每图预算算成 `NaN`，只要历史里有一张图，**之后每一轮都失败** | 补 `requestImageBudgetCount` / `maxRequestImages` / `imageOffloadCountQuantum` 三个字段（上游 1.0.25 才修，旧版一律缺） |
 
-> 先装 `dsh-workbuddy`，再装本插件。本插件不自带 provider，摘掉它也不影响 WorkBuddy 模型的正常使用，只少了上面这些功能。
+## 三种接入方式
+
+`mode` 配置项决定 provider 从哪来。装一次本插件，三种都能用：
+
+| mode | provider 在哪 | 需要额外装什么 | 适合谁 |
+| --- | --- | --- | --- |
+| `vendor`（**推荐**，自足） | **本包内置**（`vendor/workbuddy-1.0.23`，MIT，已预打三处修复），由本行 `ctx.plugin()` 挂载 | 什么都不用 | 想一条命令装好、不再依赖上游的人 |
+| `gateway`（**长期最省心**） | **buddy-switch 的本地网关**（默认 `http://127.0.0.1:57891/v1`） | 跑它的 Docker 镜像或桌面端，并在它那边登录账号 | 愿意多跑一个服务，换取"账号/刷新/签到/额度/上游指纹脱敏"都由活跃项目维护 |
+| `companion`（默认，向后兼容） | 已安装的 `dsh-workbuddy` 包，本插件在其上打补丁 | `dsh-workbuddy` 包 | 已经在用那套补丁的人 |
+
+选 `gateway` 的理由值得写清楚：和 WorkBuddy 打交道最难的两件事不是模型调用，而是①上游按**逐字指纹**拦内容（`code 11128`，其中就包括 DSH 自己的 `Tokens prefixed by @` 那句）②会话头三件套（`X-Conversation-ID` 等）与账号轮换。这两件 `qoder-trae-workbuddy-switch` 的 Rust 网关都实现了且**在持续维护**（`outbound/sanitize.rs` 里点名处理 DSH 指纹）。本插件因此只做 Harness 侧那点活：探测 `/v1/models`，把你选中的模型写成 `llm-pi-ai` 的 `workbuddy-gw` provider（必要时把 key 写进凭据中心），省掉手写 YAML。
+
+`vendor` 模式下 provider **不是**独立的装载行，而是本行的子插件：状态接口会报 `vendor.state: mounted`，`provider.row.phase` 报 `mounted` 并注明"跑在 workbuddy-kit 行里"。实测（DSH 0.3.0-rc.2，停用 `dsh-workbuddy` 包后）：heartbeat 重新写出、`/plugins/dsh-workbuddy/{status,control}` 从 404 变为 401（已注册、要鉴权）。
+
+`gateway` 模式下账号在 buddy-switch 里管理，本卡片的导入/导出会隐藏——写错存储比不写更糟。
+
+```yaml
+# 在 profile 的 cordis.patch.yml 里选模式（默认 companion）
+- id: workbuddy-kit
+  name: dsh-workbuddy-kit
+  config:
+    mode: vendor            # vendor | gateway | companion
+    # gateway 模式用：
+    # gateway:
+    #   baseUrl: http://127.0.0.1:57891/v1
+    #   apiKey: sk-wb-…        # 也可以只给 apiKeyEnv，由凭据中心提供
+    #   apiKeyEnv: WORKBUDDY_GATEWAY_KEY
+    allowedHosts: ["dsh.example.com"]   # 局域网打开 DSH Web 时
+```
+
+> 选 `companion` 时先装 `dsh-workbuddy`；选 `vendor` 什么都不用装；选 `gateway` 需要先跑起 buddy-switch。
 
 ## 安装
 
@@ -69,7 +99,7 @@ dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
 
 「导出」按 buddy-switch 的扁平格式写出 `workbuddy-accounts-<时间戳>.json`，可以在两个工具之间来回搬账号。**文件里是明文 token，注意存放。**
 
-## 对 0.3+ 的兼容
+## 对 0.3+ 的兼容（companion 模式）
 
 上游作者已经很久没更新了，所以「上游什么时候支持新版本」不能作为依赖。本插件把这一层自己接住：
 
@@ -80,7 +110,7 @@ dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
 
 容器与桌面两种部署都按同一套逻辑跑，差别只在「谁来开授权页」：容器里没有浏览器，卡片把授权链接交给**你自己的浏览器**；桌面端本机有浏览器，链接照样能用。补丁落盘前的语法检查优先用 `DSH_NODE_EXECUTABLE`——桌面端 `process.execPath` 是 Electron 本体，拿它跑 `--check` 会把应用启动起来；找不到真正的 node 就跳过检查并如实标注，而不是假装验过。
 
-## 打补丁的行为
+## 打补丁的行为（companion 模式）
 
 两个补丁改的是**已安装的** `dsh-workbuddy/lib/index.js`，因为这两个值都只在它自己的 bundle 内部构造，外部插件拿不到。
 
