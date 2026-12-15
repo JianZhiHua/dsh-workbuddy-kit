@@ -149,6 +149,7 @@ dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
 ## 界面位置
 
 - **插件 → DSH WorkBuddy**：完整卡片（登录、账号、导入、导出、补丁状态、上下文余量）。
+- **设置 → WorkBuddy 增强包**：模型范围（仅免费 / 含付费）、逐模型开关、全部启用/禁用、自动签到、按区连通检测、上下文余量。上游浏览器半身不在 `vendor` 包里，这一节是本插件自己注册的（`settings.section` id `workbuddy-kit`，与 companion 模式下上游那节并存）。
 - **模型选择菜单**：底部多一行「上下文余量」，三个档位点一下就生效（和「启用智能体团队协作」同一层）。
 
 ## 安全边界
