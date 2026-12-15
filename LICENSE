@@ -19,15 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-This bundle contains no code copied from dsh-workbuddy. It reads that package's
-files, its account documents and its local control routes at run time, and it
-rewrites two known-buggy regions of its compiled host bundle through documented
-anchor text. dsh-workbuddy itself is MIT licensed, Copyright (c) 2026
-Faide-cyber: https://github.com/Faide-cyber/dsh-workbuddy
-
-The account export format this bundle reads and writes follows the buddy-switch
-app (NextAgentX/qoder-trae-workbuddy-switch), whose license is separate from this
-one: https://github.com/NextAgentX/qoder-trae-workbuddy-switch
