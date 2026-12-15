@@ -22,6 +22,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { timingSafeEqual } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { resolveDshHome, resolvePluginDir, resolveRuntimeVersion } from './lib/paths.mjs'
 import { applyTransforms, inspectBundle, installedRequirements, restoreBundle, fileStamp } from './lib/patch.mjs'
 import { describeCompatibility } from './lib/compat.mjs'
@@ -33,6 +34,8 @@ import {
   restoreManifest
 } from './lib/manifest.mjs'
 import { providerRowStatus, reloadProviderRow } from './lib/reload.mjs'
+import { mountVendored, vendorInfo } from './lib/vendor.mjs'
+import { normalizeGateway, probeGateway, writeProviderRow } from './lib/gateway.mjs'
 import {
   DEFAULT_BODY_LIMIT,
   mintControlKey,
@@ -41,6 +44,9 @@ import {
   safeMessage,
   sendJson
 } from './lib/http.mjs'
+
+/** This package's directory, for the vendored provider and the manifest. */
+const packageDir = fileURLToPath(new URL('.', import.meta.url))
 
 /** Plugin name shown by the loader and in logs. */
 export const name = 'workbuddy-kit'
@@ -101,6 +107,17 @@ export function normalizeConfig(raw) {
     relaxEngines: source.relaxEngines !== false,
     watchIntervalMs: clampInt(source.watchIntervalMs, 2500, 500, 60000),
     bodyLimitBytes: clampInt(source.bodyLimitBytes, DEFAULT_BODY_LIMIT, 64 * 1024, 4 * 1024 * 1024),
+    /**
+     * Which provider path this row uses.
+     *
+     * `companion` (default) patches a separately installed dsh-workbuddy and keeps
+     * that install working. `vendor` mounts the provider bundled in this package,
+     * so nothing else needs installing. `gateway` points the Harness at
+     * buddy-switch's local OpenAI gateway and runs no provider here at all.
+     */
+    mode: source.mode === 'vendor' || source.mode === 'gateway' ? source.mode : 'companion',
+    /** Config handed to the bundled provider in `vendor` mode. */
+    provider: typeof source.provider === 'object' && source.provider !== null ? source.provider : {},
     pluginDir: typeof source.pluginDir === 'string' ? source.pluginDir : '',
     dshHome: typeof source.dshHome === 'string' ? source.dshHome : '',
     allowedHosts: Array.isArray(source.allowedHosts)
@@ -133,6 +150,12 @@ function keyMatches(presented, expected) {
 export function apply(ctx, config) {
   const settings = normalizeConfig(config)
   const kit = { version: kitVersion(), startedAt: new Date().toISOString() }
+  /** Deployment-specific gateway settings, re-read from the row config. */
+  const gateway = normalizeGateway(config?.gateway)
+  /** Bundled-provider state, reported by the status document. */
+  const vendor = { ...vendorInfo(packageDir), state: 'idle', error: null, note: null, at: null }
+  /** Last gateway probe, so a status request does not hit the gateway every time. */
+  const gatewayState = { probe: null, checkedAt: 0 }
   const controlKey = mintControlKey()
   /** Last reload outcome, so the card can show what actually happened. */
   const lastReload = { at: null, ok: null, mechanism: null, entryId: null, application: null, detail: null }
@@ -206,6 +229,11 @@ export function apply(ctx, config) {
    * @param options - `force` applies even when autoRepair is off (a card click).
    */
   const repair = async (reason, options = {}) => {
+    if (settings.mode !== 'companion') {
+      // In vendor and gateway modes there is nothing on disk to patch: the first
+      // ships already patched, the second runs no provider here.
+      return { ok: true, changed: false, skipped: `${settings.mode} mode: no provider files to patch` }
+    }
     const { pluginDir } = locations()
     const report = inspectBundle(pluginDir)
     if (!report.found) {
@@ -290,7 +318,18 @@ export function apply(ctx, config) {
     const manifest = inspectManifest(pluginDir, runtimeVersion)
     const liveRow = rowStatus ?? lastRow.status ?? { present: null, entryId: null, phase: null, diagnostic: null, enabled: null }
     return {
-      kit: { name, version: kit.version, startedAt: kit.startedAt, home, pluginDir },
+      kit: { name, version: kit.version, startedAt: kit.startedAt, home, pluginDir, mode: settings.mode },
+      // Which provider path is live: bundled, external package, or none here.
+      vendor: { ...vendor },
+      gateway: {
+        baseUrl: gateway.baseUrl,
+        providerId: gateway.providerId,
+        apiKeyEnv: gateway.apiKeyEnv,
+        api: gateway.api,
+        contextWindow: gateway.contextWindow,
+        hasKey: gateway.apiKey !== '',
+        probe: gatewayState.probe
+      },
       config: {
         autoRepair: settings.autoRepair,
         autoReload: settings.autoReload,
@@ -318,7 +357,22 @@ export function apply(ctx, config) {
         // The row's live phase: `active` is the only value that means the provider
         // is serving. A successful patch that leaves the row `failed` is not a fix,
         // so the card shows both.
-        row: liveRow
+        //
+        // In vendor mode there is deliberately no loader row: the provider runs as a
+        // child plugin of this row. Reporting "no row, unmet engines" there would be
+        // a lie, so the mounted state stands in for it.
+        row:
+          settings.mode === 'vendor' && vendor.state === 'mounted'
+            ? {
+                present: null,
+                entryId: null,
+                phase: 'mounted',
+                diagnostic: null,
+                enabled: true,
+                source: 'vendor',
+                note: 'runs inside the workbuddy-kit row, not as its own loader row'
+              }
+            : liveRow
       },
       accounts: summarizeAccounts(home),
       reload: { ...lastReload },
@@ -343,6 +397,11 @@ export function apply(ctx, config) {
           return
         }
         try {
+          if (settings.mode === 'gateway') await currentGateway(false)
+          else if (settings.mode === 'vendor') {
+            await ensureVendor()
+            lastRow.status = await currentRow()
+          }
           sendJson(response, 200, statusDocument(await currentRow()))
         } catch (error) {
           sendJson(response, 500, { error: safeMessage(error) })
@@ -446,6 +505,38 @@ export function apply(ctx, config) {
         const reload = await reloadProvider('restoring the manifest backup')
         return { ok: true, action, restored, reload, status: statusDocument(await currentRow()) }
       }
+      case 'gatewayProbe': {
+        const probe = await currentGateway(true)
+        return { ok: probe.ok, action, probe, gateway: { baseUrl: gateway.baseUrl, providerId: gateway.providerId, apiKeyEnv: gateway.apiKeyEnv } }
+      }
+      case 'gatewayApply': {
+        // One click: learn the model ids the gateway serves, then write the
+        // provider block the Harness reads. The key itself goes to the credential
+        // store when the row carries one, never into the profile file.
+        const probe = await currentGateway(true)
+        if (!probe.ok && (probe.models ?? []).length === 0) {
+          return { ok: false, action, error: 'gateway-unreachable', detail: probe.error, probe }
+        }
+        const modelIds = Array.isArray(body.models) && body.models.length > 0 ? body.models.map(String) : probe.models
+        const editor = ctx.get('configEditor')
+        const written = await writeProviderRow({
+          editor,
+          gateway,
+          modelIds,
+          remove: body.remove === true
+        })
+        if (written.ok) {
+          if (gateway.apiKey !== '') {
+            try {
+              await ctx.get('credentials')?.set?.(gateway.apiKeyEnv, gateway.apiKey)
+            } catch (error) {
+              return { ok: true, action, written, warning: `writing the credential failed: ${safeMessage(error)}` }
+            }
+          }
+          log(`wrote provider ${written.providerId} with ${written.models.length} model(s)`)
+        }
+        return { ok: written.ok === true, action, written, probe }
+      }
       case 'reload': {
         const reload = await reloadProvider('an explicit request')
         return { ok: reload.ok !== false, action, reload, status: statusDocument(await currentRow()) }
@@ -502,7 +593,73 @@ export function apply(ctx, config) {
     }
   }, 'workbuddy-kit: bundle watcher')
 
+  // -------------------------------------------------------------------------
+  // Provider path: mount the bundled provider, or probe the external gateway.
+  // Both run after the routes are registered so a status request always finds a
+  // handler, and neither may take this row down.
+  // -------------------------------------------------------------------------
+  /** Last time the bundled provider was attempted, so retries stay rare. */
+  const vendorAttempts = { at: 0 }
+
+  /**
+   * Mount the bundled provider once, and retry it on later status reads.
+   *
+   * The retry exists because the first attempt can race a loader recomposition:
+   * right after the upstream bundle is disabled, its row can still be listed for a
+   * moment, and a guard that reads "a provider row is active" once would then keep
+   * the bundled provider off forever. Mounting is idempotent — a mounted state
+   * short-circuits — so re-checking is cheap and safe.
+   */
+  const ensureVendor = async (options = {}) => {
+    if (settings.mode !== 'vendor' || vendor.state === 'mounted') return vendor
+    if (!options.force && Date.now() - vendorAttempts.at < 10000) return vendor
+    vendorAttempts.at = Date.now()
+    const rowStatus = await providerRowStatus(ctx.get('pluginManager'), 'dsh-workbuddy')
+    const result = await mountVendored({ ctx, packageDir, providerConfig: providerSettings(), rowStatus })
+    Object.assign(vendor, result, { at: new Date().toISOString() })
+    if (result.state === 'mounted') log(`mounted the bundled provider ${vendor.version}`)
+    else if (result.state === 'failed') warn(`mounting the bundled provider failed: ${result.error}`)
+    else log(`bundled provider not mounted: ${result.note ?? result.state}`)
+    return vendor
+  }
+
+  const startProvider = async () => {
+    if (settings.mode === 'vendor') {
+      await ensureVendor({ force: true })
+      return
+    }
+    if (settings.mode === 'gateway') {
+      const probe = await probeGateway(gateway)
+      gatewayState.probe = probe
+      gatewayState.checkedAt = Date.now()
+      log(probe.ok ? `gateway reachable: ${probe.models.length} model(s)` : `gateway probe failed: ${probe.error}`)
+    }
+  }
+
+  /**
+   * The config handed to the bundled provider.
+   *
+   * The row's own `allowedHosts` doubles as the provider's, so a LAN deployment
+   * lists its authority once. The provider's settings file still wins over this,
+   * which is what keeps a card edit sticky.
+   */
+  function providerSettings() {
+    const explicit = settings.provider ?? {}
+    if (explicit.allowedHosts !== undefined || settings.allowedHosts.length === 0) return explicit
+    return { ...explicit, allowedHosts: settings.allowedHosts }
+  }
+
+  /** Probe the gateway, reusing a recent result unless forced. */
+  const currentGateway = async (force) => {
+    if (!force && gatewayState.probe !== null && Date.now() - gatewayState.checkedAt < 15000) return gatewayState.probe
+    const probe = await probeGateway(gateway)
+    gatewayState.probe = probe
+    gatewayState.checkedAt = Date.now()
+    return probe
+  }
+
   log(
-    `ready (v${kit.version}); patches ${settings.autoRepair ? 'auto-apply' : 'manual'}, engines ${settings.relaxEngines ? 'auto-relax' : 'manual'}, reloads ${settings.autoReload ? 'automatic' : 'manual'}`
+    `ready (v${kit.version}); mode ${settings.mode}, patches ${settings.autoRepair ? 'auto-apply' : 'manual'}, engines ${settings.relaxEngines ? 'auto-relax' : 'manual'}, reloads ${settings.autoReload ? 'automatic' : 'manual'}`
   )
+  void startProvider().catch((error) => warn(`provider start failed: ${safeMessage(error)}`))
 }
