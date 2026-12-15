@@ -184,6 +184,14 @@ window.__ModuleLoader__.load({
       accountCredits: '余额 {total}',
       accountExpiring: '{date} 到期，剩 {remain}',
       accountPackageTitle: '{name}：剩 {remain} / {size}',
+      accountPackageCount: '{count} 个包',
+      accountBreakdown: '积分明细',
+      accountGroupLine: '{name} · 剩余 {remain}/{size}',
+      accountGroupExpiry: '{name} · 剩余 {remain}/{size} · {date} 到期',
+      accountFoldNote: '共 {raw} 个包，按包名合并',
+      creditsRefresh: '刷新积分',
+      creditsRefreshing: '正在刷新…',
+      creditsRefreshFailed: '刷新积分失败：{message}',
       signedIn: '已登录',
       signedOut: '未登录',
       accountsCount: '账号 {count} 个',
@@ -400,6 +408,14 @@ window.__ModuleLoader__.load({
       accountCredits: 'Balance {total}',
       accountExpiring: 'expires {date}, {remain} left',
       accountPackageTitle: '{name}: {remain} of {size} left',
+      accountPackageCount: '{count} package(s)',
+      accountBreakdown: 'Credit details',
+      accountGroupLine: '{name} · {remain}/{size} left',
+      accountGroupExpiry: '{name} · {remain}/{size} left · expires {date}',
+      accountFoldNote: '{raw} package(s) folded by name',
+      creditsRefresh: 'Refresh credits',
+      creditsRefreshing: 'Refreshing…',
+      creditsRefreshFailed: 'Could not refresh credits: {message}',
       signedIn: 'Signed in',
       signedOut: 'Signed out',
       accountsCount: '{count} account(s)',
@@ -704,6 +720,14 @@ window.__ModuleLoader__.load({
         cursor: 'pointer', padding: '0 12px'
       },
       settings: { display: 'flex', flexDirection: 'column', gap: '14px' },
+      // One account can carry 65 package rows; the aggregated list must scroll
+      // instead of stretching the account row.
+      breakdown: {
+        display: 'flex', flexDirection: 'column', gap: '2px', maxHeight: '220px', overflowY: 'auto',
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-sm, 6px)', padding: '4px 8px'
+      },
+      breakdownLine: { fontSize: '11px', lineHeight: '16px', color: 'var(--dsw-alias-label-secondary)', overflowWrap: 'anywhere' },
       // The model list is the only part of the settings page that can be long.
       modelList: { display: 'flex', flexDirection: 'column', maxHeight: '260px', overflowY: 'auto' },
       menuRow: {
@@ -745,6 +769,19 @@ window.__ModuleLoader__.load({
           return { ...previous, phase: 'loading', token: previous.token + 1 };
         });
       }, []);
+      /**
+       * Replace the document in place, without a reload.
+       *
+       * The forced-credits read is a different request (`?refresh=1`) and lives
+       * with the account block, so it hands the fresh document back here instead
+       * of making this hook grow a second fetch path.
+       */
+      const replace = React.useCallback(function replace(next) {
+        if (!asRecord(next)) return;
+        setState(function applied(previous) {
+          return { ...previous, phase: 'ready', data: next, code: 0, message: '' };
+        });
+      }, []);
       React.useEffect(
         function load() {
           let cancelled = false;
@@ -781,7 +818,7 @@ window.__ModuleLoader__.load({
         },
         [state.token]
       );
-      return [state, reload];
+      return [state, reload, replace];
     }
 
     /**
@@ -1035,31 +1072,61 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The package most likely to run out first, but only when it expires soon.
+     * Fold an account's credit rows by package name.
      *
-     * The provider reports one row per purchased package. Rendering the whole
-     * list on an account line would be noise, so the card shows at most one
-     * warning: the nearest expiry among packages that still carry balance, and
-     * only when it lands inside CREDIT_WARNING_MS.
+     * A real account carries dozens of package rows (one per purchase/refresh)
+     * for the same named package, so the breakdown groups them: summed balance
+     * and capacity, earliest expiry. The provider already drops used-up and
+     * expired rows before reporting, so nothing is filtered here, and an entry
+     * without `expiresAt` simply contributes no expiry.
+     *
+     * @param credits - the provider's `credits` object.
+     * @returns `{ groups, raw }` — groups sorted by earliest expiry (undated last).
      */
-    function expiringPackage(credits, now) {
-      if (!asRecord(credits) || !Array.isArray(credits.accounts)) return undefined;
-      let best;
+    function creditGroups(credits) {
+      const grouped = new Map();
+      let raw = 0;
+      if (!asRecord(credits) || !Array.isArray(credits.accounts)) return { groups: [], raw: 0 };
       credits.accounts.forEach(function each(entry) {
         if (!asRecord(entry)) return;
+        raw += 1;
+        const packageName = typeof entry.packageName === 'string' && entry.packageName !== '' ? entry.packageName : '—';
         const remain = typeof entry.remain === 'number' ? entry.remain : 0;
-        const expiresAt = typeof entry.expiresAt === 'number' ? entry.expiresAt : 0;
-        if (remain <= 0 || expiresAt <= 0 || expiresAt > now + CREDIT_WARNING_MS) return;
-        if (best === undefined || expiresAt < best.expiresAt) {
-          best = {
-            packageName: typeof entry.packageName === 'string' ? entry.packageName : '',
-            remain: remain,
-            size: typeof entry.size === 'number' ? entry.size : 0,
-            expiresAt: expiresAt
-          };
+        const size = typeof entry.size === 'number' ? entry.size : 0;
+        const expiresAt = typeof entry.expiresAt === 'number' && entry.expiresAt > 0 ? entry.expiresAt : undefined;
+        const current = grouped.get(packageName);
+        if (current === undefined) {
+          grouped.set(packageName, { packageName: packageName, remain: remain, size: size, expiresAt: expiresAt });
+          return;
         }
+        current.remain += remain;
+        current.size += size;
+        if (expiresAt !== undefined && (current.expiresAt === undefined || expiresAt < current.expiresAt)) current.expiresAt = expiresAt;
       });
-      return best;
+      const groups = [];
+      grouped.forEach(function push(group) {
+        groups.push(group);
+      });
+      groups.sort(function compare(left, right) {
+        const a = left.expiresAt === undefined ? Number.MAX_SAFE_INTEGER : left.expiresAt;
+        const b = right.expiresAt === undefined ? Number.MAX_SAFE_INTEGER : right.expiresAt;
+        return a - b;
+      });
+      return { groups: groups, raw: raw };
+    }
+
+    /**
+     * The first aggregated group that still carries balance and expires inside
+     * CREDIT_WARNING_MS, or undefined. Groups are already expiry-sorted.
+     */
+    function expiringGroup(groups, now) {
+      for (let index = 0; index < groups.length; index += 1) {
+        const group = groups[index];
+        if (group.remain <= 0 || group.expiresAt === undefined) continue;
+        if (group.expiresAt > now + CREDIT_WARNING_MS) return undefined;
+        return group;
+      }
+      return undefined;
     }
 
     /** One readable line for a reload report, or null when none has run. */
@@ -1330,6 +1397,7 @@ window.__ModuleLoader__.load({
       const reloadKit = kit[1];
       const providerState = provider[0];
       const reloadProvider = provider[1];
+      const replaceProvider = provider[2];
       const [busy, setBusy] = React.useState(null);
       const [note, setNote] = React.useState(null);
       const alive = useAlive();
@@ -1549,7 +1617,7 @@ window.__ModuleLoader__.load({
         accountsVisible
           ? h(AccountsBlock, {
               key: 'accounts', t: t, regions: kitRegions, providerKey: key,
-              providerRegions: regions, onChanged: reloadAll
+              providerRegions: regions, onStatusRefresh: replaceProvider, onChanged: reloadAll
             })
           : null,
         accountsVisible ? h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }) : null,
@@ -1994,7 +2062,54 @@ window.__ModuleLoader__.load({
       const now = Date.now();
       const [busy, setBusy] = React.useState(null);
       const [failure, setFailure] = React.useState(null);
+      // Per-account disclosure state, keyed region/id. A key that is absent means
+      // "default": the selected account opens, every other account stays folded.
+      const [expanded, setExpanded] = React.useState({});
+      const [refreshing, setRefreshing] = React.useState(false);
+      const [creditsError, setCreditsError] = React.useState(null);
       const alive = useAlive();
+      // The forced refresh is a direct GET (the status hook cannot ask for
+      // refresh=1), so it owns its controller and aborts it on unmount.
+      const refreshInFlight = React.useRef(null);
+      React.useEffect(function abortOnUnmount() {
+        return function cleanup() {
+          if (refreshInFlight.current !== null) {
+            refreshInFlight.current.abort();
+            refreshInFlight.current = null;
+          }
+        };
+      }, []);
+
+      const refreshCredits = function refreshCredits() {
+        if (refreshing) return;
+        setRefreshing(true);
+        setCreditsError(null);
+        const controller = new AbortController();
+        refreshInFlight.current = controller;
+        fetch(PROVIDER_STATUS_PATH + '?refresh=1', {
+          credentials: 'same-origin',
+          headers: { accept: 'application/json' },
+          signal: controller.signal
+        })
+          .then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + String(response.status));
+            return response.json();
+          })
+          .then(function (document) {
+            if (refreshInFlight.current === controller) refreshInFlight.current = null;
+            if (!alive.current) return;
+            setRefreshing(false);
+            // Replacing the caller's status keeps the forced numbers and every
+            // other section in sync; the old numbers stay if this never runs.
+            if (typeof props.onStatusRefresh === 'function') props.onStatusRefresh(document);
+          })
+          .catch(function (error) {
+            if (refreshInFlight.current === controller) refreshInFlight.current = null;
+            if (!alive.current || (error && error.name === 'AbortError')) return;
+            setRefreshing(false);
+            setCreditsError(String((error && error.message) || error));
+          });
+      };
 
       const act = function act(body, id) {
         if (controlKey === undefined || busy !== null) return;
@@ -2031,9 +2146,17 @@ window.__ModuleLoader__.load({
           if (expiry !== undefined) facts.push(expiry);
           const providerAccount = creditsById[regionId + '/' + accountId];
           const credits = asRecord(providerAccount) && asRecord(providerAccount.credits) ? providerAccount.credits : null;
-          const balance = credits !== null && typeof credits.total === 'number' ? credits.total : undefined;
-          if (balance !== undefined) facts.push(tf(t, 'accountCredits', { total: balance }));
-          const expiring = credits === null ? undefined : expiringPackage(credits, now);
+          const folded = credits === null ? { groups: [], raw: 0 } : creditGroups(credits);
+          if (credits !== null) {
+            facts.push(tf(t, 'accountCredits', { total: typeof credits.total === 'number' ? credits.total : '—' }));
+            if (folded.groups.length > 0) facts.push(tf(t, 'accountPackageCount', { count: folded.groups.length }));
+          }
+          const expiring = folded.groups.length === 0 ? undefined : expiringGroup(folded.groups, now);
+          const rowKey = regionId + '/' + accountId;
+          const hasBreakdown = folded.groups.length > 0;
+          const open = Object.prototype.hasOwnProperty.call(expanded, rowKey)
+            ? expanded[rowKey] === true
+            : selected && hasBreakdown;
           const actions = [];
           if (!selected) {
             actions.push(h('button', {
@@ -2052,9 +2175,26 @@ window.__ModuleLoader__.load({
               act({ action: 'removeAccount', region: regionId, accountId: accountId }, accountId);
             }
           }, t('accountRemove')));
+          // Only the selected row carries the 当前 marker; the name stays plain so
+          // the badge is the single indicator.
+          if (hasBreakdown) {
+            actions.push(h('button', {
+              key: 'breakdown', type: 'button',
+              'aria-expanded': open,
+              style: styles.action,
+              onClick: function onClick() {
+                setExpanded(function toggle(previous) {
+                  const next = { ...previous };
+                  next[rowKey] = !open;
+                  return next;
+                });
+              }
+            }, t('accountBreakdown')));
+          }
           rows.push(h('div', { key: 'account-' + regionId + '/' + accountId + '/' + index, style: styles.stackedRow },
             h('div', { style: styles.rowHead },
-              h('span', { style: styles.rowTitle }, name + (selected ? ' · ' + t('accountCurrent') : '')),
+              h('span', { style: styles.rowTitle }, name,
+                selected ? h('span', { style: styles.pill }, t('accountCurrent')) : null),
               h('span', { style: styles.inlineRow },
                 h('span', { style: styles.facts }, facts.join(' · ')),
                 h('span', { style: styles.actions }, actions))),
@@ -2071,11 +2211,31 @@ window.__ModuleLoader__.load({
                 }, tf(t, 'accountExpiring', {
                   date: new Date(expiring.expiresAt).toLocaleDateString(),
                   remain: expiring.remain
-                }))));
+                })),
+            open ? h('div', { key: 'breakdown-body', style: styles.breakdown },
+              folded.groups.map(function eachGroup(group, groupIndex) {
+                return h('span', { key: 'group-' + groupIndex, style: styles.breakdownLine, title: group.packageName },
+                  group.expiresAt === undefined
+                    ? tf(t, 'accountGroupLine', { name: group.packageName, remain: group.remain, size: group.size })
+                    : tf(t, 'accountGroupExpiry', {
+                        name: group.packageName, remain: group.remain, size: group.size,
+                        date: new Date(group.expiresAt).toLocaleDateString()
+                      }));
+              }),
+              h('span', { key: 'fold-note', style: styles.problems }, tf(t, 'accountFoldNote', { raw: folded.raw })))
+              : null));
         });
       });
 
-      const body = [h('span', { key: 'title', style: styles.sectionTitle }, t('accountsTitle'))];
+      const body = [h('div', { key: 'title-row', style: styles.head },
+        h('span', { key: 'title', style: styles.sectionTitle }, t('accountsTitle')),
+        h('span', { key: 'credits', style: styles.headSpacer },
+          h('button', {
+            type: 'button',
+            style: refreshing ? { ...styles.action, ...styles.disabled } : styles.action,
+            disabled: refreshing,
+            onClick: refreshCredits
+          }, refreshing ? t('creditsRefreshing') : t('creditsRefresh'))))];
       if (rows.length === 0) {
         body.push(h('span', { key: 'empty', style: styles.hint }, t('accountsEmpty')));
       } else {
@@ -2085,6 +2245,9 @@ window.__ModuleLoader__.load({
       if (controlKey === undefined) body.push(h('span', { key: 'manual', style: styles.warn }, t('accountManual')));
       regionErrors.forEach(function push(node) { body.push(node); });
       if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, tf(t, 'patchFailed', { message: failure })));
+      if (creditsError !== null) {
+        body.push(h('p', { key: 'credits-error', style: styles.error, role: 'status' }, tf(t, 'creditsRefreshFailed', { message: creditsError })));
+      }
       return h('div', { key: 'accounts', style: styles.section, 'data-workbuddy-kit-accounts': true }, body);
     }
 
@@ -2479,6 +2642,7 @@ window.__ModuleLoader__.load({
       const reloadKit = kit[1];
       const providerState = provider[0];
       const reloadProvider = provider[1];
+      const replaceProvider = provider[2];
 
       // One refresh callback for every child: an import or a patch changes both
       // documents at once, so a status reload always re-reads both.
@@ -2589,7 +2753,7 @@ window.__ModuleLoader__.load({
           // rows; both documents are already loaded here.
           children.push(h(AccountsBlock, {
             key: 'accounts', t: t, regions: regions, providerKey: providerKey,
-            providerRegions: providerRegions, onChanged: reloadAll
+            providerRegions: providerRegions, onStatusRefresh: replaceProvider, onChanged: reloadAll
           }));
           children.push(h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }));
           children.push(h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }));
