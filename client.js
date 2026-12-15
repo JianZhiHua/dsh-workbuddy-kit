@@ -70,7 +70,7 @@ window.__ModuleLoader__.load({
     /** Simplified Chinese copy. */
     const zh = {
       title: 'WorkBuddy 增强包',
-      subtitle: '账号导入 · 兼容补丁',
+      subtitle: '接入与维护',
       kitVersion: '增强包 v{version}',
       providerVersion: 'dsh-workbuddy {version}',
       providerMissing: 'dsh-workbuddy 未安装',
@@ -112,6 +112,42 @@ window.__ModuleLoader__.load({
       rowPhase: '装载行状态：{phase}',
       rowDiagnostic: '装载行诊断：{detail}',
       rowHint: '只有装载行处于 active 才代表它真的在服务。',
+      modeTitle: '接入方式',
+      modeFacts: '模式：{mode}',
+      modeCompanion: '伴生（修补已安装的 dsh-workbuddy）',
+      modeVendor: '内置 provider',
+      modeGateway: 'buddy-switch 网关',
+      modeVendorLine: '内置 provider v{version}（已含 {patches} 项修复）',
+      modeCompanionExtra: '另外还有两种接入方式：内置 provider 和 buddy-switch 网关，在插件行的 cordis.patch.yml 里用 mode 切换。',
+      modeCompanionNote: '伴生模式要求这台机器上真的装了 dsh-workbuddy，补丁在上游升级后需要重打（本插件会自动重打）。',
+      modeVendorNote: '内置模式不依赖任何外部包，但修复随本包发布，升级本包才能拿到新修复。',
+      modeGatewayNote: '网关模式的账号、令牌刷新、签到和配额都在 buddy-switch 里，DSH 只是它的一个客户端。',
+      modeSwitchNote: '切换模式要改插件行的 cordis.patch.yml 再重载这个插件——卡片不会自己改模式。',
+      vendorIdle: '未挂载',
+      vendorMounted: '已挂载',
+      vendorSkipped: '已跳过',
+      vendorFailed: '挂载失败',
+      vendorAt: '挂载时间 {at}',
+      gatewayFacts: '网关 {baseUrl} · provider {providerId} · 密钥变量 {env}',
+      gatewayKeyHint: '这一行没有配置网关密钥（{env}）：请在插件行里配 apiKey 或同名环境变量，卡片不收集密钥。',
+      gatewayOwnedNote: '账号、令牌刷新、签到和配额由 buddy-switch 管理，本卡片不会写它的存储。',
+      gatewayUnavailable: '读不到网关配置。',
+      gatewayProbe: '探测',
+      gatewayProbeBusy: '正在探测…',
+      gatewayProbeNever: '还没有探测过这个网关。',
+      gatewayProbeOk: '网关可用：{count} 个模型。',
+      gatewayProbeFailed: '网关探测失败：{message}',
+      gatewayProbeAt: '上次探测 {at}',
+      gatewayApply: '写入 DSH provider',
+      gatewayApplyBusy: '正在写入…',
+      gatewayApplied: '已写入 provider {providerId}（{count} 个模型）。',
+      gatewayApplyWarning: 'provider 已写入，但密钥写入凭据库失败：{message}',
+      gatewayApplyFailed: '写入失败：{message}',
+      gatewayUnreachable: '网关不可达：{message}',
+      gatewayRemove: '移除 provider',
+      gatewayRemoveBusy: '正在移除…',
+      gatewayRemoveConfirm: '从 profile 的 llm-pi-ai 配置里删除 provider {providerId}？',
+      gatewayRemoved: '已移除 provider {providerId}。',
       signedIn: '已登录',
       signedOut: '未登录',
       accountsCount: '账号 {count} 个',
@@ -216,7 +252,7 @@ window.__ModuleLoader__.load({
     /** English copy. */
     const en = {
       title: 'WorkBuddy Kit',
-      subtitle: 'Account import · compatibility patches',
+      subtitle: 'Integration and maintenance',
       kitVersion: 'kit v{version}',
       providerVersion: 'dsh-workbuddy {version}',
       providerMissing: 'dsh-workbuddy is not installed',
@@ -258,6 +294,42 @@ window.__ModuleLoader__.load({
       rowPhase: 'Loader row: {phase}',
       rowDiagnostic: 'Row diagnostic: {detail}',
       rowHint: 'Only an `active` row is actually serving.',
+      modeTitle: 'Access mode',
+      modeFacts: 'Mode: {mode}',
+      modeCompanion: 'Companion (patch the installed dsh-workbuddy)',
+      modeVendor: 'Bundled provider',
+      modeGateway: 'buddy-switch gateway',
+      modeVendorLine: 'Bundled provider v{version} (includes {patches} fix(es))',
+      modeCompanionExtra: 'Two more access modes exist — a bundled provider and the buddy-switch gateway — selected with `mode` in the plugin row’s cordis.patch.yml.',
+      modeCompanionNote: 'Companion mode needs an installed dsh-workbuddy, and the patches must be re-applied after an upstream upgrade (this bundle does that automatically).',
+      modeVendorNote: 'Vendor mode needs no external package, but its fixes ship with this bundle — upgrade it to get new ones.',
+      modeGatewayNote: 'In gateway mode, accounts, token refresh, check-in and quota live in buddy-switch; DSH is only a client.',
+      modeSwitchNote: 'Switching modes means editing the plugin row’s cordis.patch.yml and reloading this bundle — the card never changes modes itself.',
+      vendorIdle: 'Not mounted',
+      vendorMounted: 'Mounted',
+      vendorSkipped: 'Skipped',
+      vendorFailed: 'Failed',
+      vendorAt: 'Mounted at {at}',
+      gatewayFacts: 'Gateway {baseUrl} · provider {providerId} · key variable {env}',
+      gatewayKeyHint: 'This row carries no gateway key ({env}): set apiKey in the plugin row or the same-named environment variable; the card never collects secrets.',
+      gatewayOwnedNote: 'Accounts, token refresh, check-in and quota belong to buddy-switch; this card never writes its store.',
+      gatewayUnavailable: 'No gateway configuration is available.',
+      gatewayProbe: 'Probe',
+      gatewayProbeBusy: 'Probing…',
+      gatewayProbeNever: 'This gateway has not been probed yet.',
+      gatewayProbeOk: 'Gateway reachable: {count} model(s).',
+      gatewayProbeFailed: 'Gateway probe failed: {message}',
+      gatewayProbeAt: 'Last probed {at}',
+      gatewayApply: 'Write DSH provider',
+      gatewayApplyBusy: 'Writing…',
+      gatewayApplied: 'Wrote provider {providerId} ({count} model(s)).',
+      gatewayApplyWarning: 'The provider was written, but storing the key failed: {message}',
+      gatewayApplyFailed: 'Could not write the provider: {message}',
+      gatewayUnreachable: 'The gateway is unreachable: {message}',
+      gatewayRemove: 'Remove provider',
+      gatewayRemoveBusy: 'Removing…',
+      gatewayRemoveConfirm: 'Delete provider {providerId} from the profile’s llm-pi-ai config?',
+      gatewayRemoved: 'Removed provider {providerId}.',
       signedIn: 'Signed in',
       signedOut: 'Signed out',
       accountsCount: '{count} account(s)',
@@ -410,6 +482,27 @@ window.__ModuleLoader__.load({
       if (typeof wanted === 'string' && wanted !== '') return wanted;
       const other = lang === 'zh' ? value.en : value.zh;
       return typeof other === 'string' ? other : '';
+    }
+
+    /** A value for a facts line: an em dash when the Host could not report it. */
+    function shownText(value) {
+      return value === null || value === undefined || value === '' ? '—' : String(value);
+    }
+
+    /** Colour for a vendored-provider state. */
+    function vendorStateStyle(state) {
+      if (state === 'mounted') return styles.stateApplied;
+      if (state === 'failed') return styles.stateUnsupported;
+      if (state === 'skipped') return styles.stateReady;
+      return styles.stateMissing;
+    }
+
+    /** Localized label for a vendored-provider state. */
+    function vendorStateLabel(t, state) {
+      if (state === 'mounted') return t('vendorMounted');
+      if (state === 'skipped') return t('vendorSkipped');
+      if (state === 'failed') return t('vendorFailed');
+      return t('vendorIdle');
     }
 
     const styles = {
@@ -897,6 +990,183 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Access mode: which provider path is live in this process.
+     *
+     * The bundle has three, and the mode decides which of the card's other blocks
+     * can even be meaningful:
+     *   - `companion` patches an installed `dsh-workbuddy` — the original card;
+     *   - `vendor` mounts the provider shipped inside this package, so there is
+     *     nothing on disk to patch and nothing to relax;
+     *   - `gateway` points DSH at buddy-switch's OpenAI-compatible gateway and
+     *     runs no provider here at all, so the account store belongs to that
+     *     application and this card must not touch it.
+     *
+     * The block comes first in the card because it explains why later blocks are
+     * absent, and it states the trade-off instead of silently hiding things.
+     */
+    function ModeBlock(props) {
+      const t = props.t;
+      const mode = props.mode === 'vendor' || props.mode === 'gateway' ? props.mode : 'companion';
+      const vendor = asRecord(props.vendor) ? props.vendor : {};
+      const gateway = asRecord(props.gateway) ? props.gateway : {};
+      const key = props.kitKey;
+      const changed = props.onChanged;
+      const [busy, setBusy] = React.useState(null);
+      const [note, setNote] = React.useState(null);
+      const [failure, setFailure] = React.useState(null);
+      const alive = useAlive();
+
+      const probeNow = function probeNow() {
+        if (key === undefined || busy !== null) return;
+        setBusy('probe');
+        setNote(null);
+        setFailure(null);
+        postKit(key, { action: 'gatewayProbe' }).then(function finished(result) {
+          if (!alive.current) return;
+          setBusy(null);
+          const payload = result.payload;
+          const verdict = payload !== undefined && asRecord(payload.probe) ? payload.probe : null;
+          if (verdict === null) {
+            setFailure(failureText(t, result, 'gatewayProbeFailed'));
+            return;
+          }
+          // A probe that fails to reach the gateway is an answer, not an action
+          // failure: the Host reports both cases with the same shape.
+          setNote(verdict.ok === true
+            ? { tone: 'ok', text: tf(t, 'gatewayProbeOk', { count: Array.isArray(verdict.models) ? verdict.models.length : 0 }) }
+            : { tone: 'warn', text: tf(t, 'gatewayProbeFailed', { message: shownText(verdict.error === null ? 'HTTP ' + String(verdict.status) : verdict.error) }) });
+          changed();
+        });
+      };
+
+      const applyNow = function applyNow(remove) {
+        if (key === undefined || busy !== null) return;
+        if (remove && !window.confirm(tf(t, 'gatewayRemoveConfirm', { providerId: shownText(gateway.providerId) }))) return;
+        setBusy(remove ? 'remove' : 'apply');
+        setNote(null);
+        setFailure(null);
+        const request = { action: 'gatewayApply' };
+        if (remove) request.remove = true;
+        postKit(key, request).then(function finished(result) {
+          if (!alive.current) return;
+          setBusy(null);
+          const payload = result.payload;
+          if (!result.ok) {
+            const detail = result.detail !== '' ? result.detail : result.error;
+            if (result.error === 'gateway-unreachable') {
+              setFailure(tf(t, 'gatewayUnreachable', { message: shownText(detail) }));
+            } else {
+              setFailure(failureText(t, result, 'gatewayApplyFailed'));
+            }
+            changed();
+            return;
+          }
+          const written = payload !== undefined && asRecord(payload.written) ? payload.written : {};
+          const providerId = shownText(written.providerId === undefined ? gateway.providerId : written.providerId);
+          const warning = payload !== undefined && typeof payload.warning === 'string' ? payload.warning : '';
+          setNote(warning !== ''
+            ? { tone: 'warn', text: tf(t, 'gatewayApplyWarning', { message: warning }) }
+            : remove
+              ? { tone: 'ok', text: tf(t, 'gatewayRemoved', { providerId: providerId }) }
+              : { tone: 'ok', text: tf(t, 'gatewayApplied', {
+                  providerId: providerId,
+                  count: Array.isArray(written.models) ? written.models.length : 0
+                }) });
+          changed();
+        });
+      };
+
+      const modeLabel = mode === 'vendor' ? t('modeVendor') : mode === 'gateway' ? t('modeGateway') : t('modeCompanion');
+      const patches = Array.isArray(vendor.patches) ? vendor.patches.filter(function keep(entry) { return typeof entry === 'string'; }) : [];
+      const facts = [tf(t, 'modeFacts', { mode: modeLabel })];
+      if (mode === 'vendor') {
+        facts.push(tf(t, 'modeVendorLine', { version: shownText(vendor.version), patches: patches.length }));
+      }
+      if (mode === 'gateway') {
+        facts.push(tf(t, 'gatewayFacts', {
+          baseUrl: shownText(gateway.baseUrl),
+          providerId: shownText(gateway.providerId),
+          env: shownText(gateway.apiKeyEnv)
+        }));
+      }
+      const body = [
+        h('span', { key: 'title', style: styles.sectionTitle }, t('modeTitle')),
+        h('span', { key: 'facts', style: styles.facts }, facts.join(' · '))
+      ];
+
+      if (mode === 'companion') {
+        body.push(h('span', { key: 'companion-extra', style: styles.hint }, t('modeCompanionExtra')));
+      }
+
+      if (mode === 'vendor') {
+        const state = typeof vendor.state === 'string' ? vendor.state : 'idle';
+        body.push(h('div', { key: 'vendor-state', style: styles.inlineRow },
+          h('span', { style: [styles.pill, vendorStateStyle(state)] }, vendorStateLabel(t, state)),
+          typeof vendor.at === 'string' && vendor.at !== ''
+            ? h('span', { style: styles.facts }, tf(t, 'vendorAt', { at: vendor.at })) : null));
+        // `note` and `error` are the Host's own sentences about the mount attempt;
+        // they are diagnostics, not dictionary copy.
+        if (typeof vendor.note === 'string' && vendor.note !== '') {
+          body.push(h('span', { key: 'vendor-note', style: styles.hint }, vendor.note));
+        }
+        if (typeof vendor.error === 'string' && vendor.error !== '') {
+          body.push(h('p', { key: 'vendor-error', style: styles.error, role: 'status' }, vendor.error));
+        }
+      }
+
+      if (mode === 'gateway') {
+        const probe = asRecord(gateway.probe) ? gateway.probe : null;
+        body.push(h('span', { key: 'gateway-owned', style: styles.hint }, t('gatewayOwnedNote')));
+        if (gateway.baseUrl === undefined) {
+          body.push(h('span', { key: 'gateway-missing', style: styles.warn }, t('gatewayUnavailable')));
+        }
+        if (probe === null) {
+          body.push(h('span', { key: 'probe-never', style: styles.hint }, t('gatewayProbeNever')));
+        } else {
+          const modelCount = Array.isArray(probe.models) ? probe.models.length : 0;
+          const ok = probe.ok === true;
+          body.push(h('span', { key: 'probe-line', style: ok ? styles.ok : styles.warn },
+            ok
+              ? tf(t, 'gatewayProbeOk', { count: modelCount })
+              : tf(t, 'gatewayProbeFailed', { message: shownText(probe.error === null ? 'HTTP ' + String(probe.status) : probe.error) })));
+          if (typeof probe.at === 'string' && probe.at !== '') {
+            body.push(h('span', { key: 'probe-at', style: styles.facts }, tf(t, 'gatewayProbeAt', { at: probe.at })));
+          }
+        }
+        if (gateway.hasKey === false) {
+          body.push(h('span', { key: 'key-hint', style: styles.warn }, tf(t, 'gatewayKeyHint', { env: shownText(gateway.apiKeyEnv) })));
+        }
+        body.push(h('div', { key: 'actions', style: styles.actions },
+          h('button', {
+            key: 'probe', type: 'button', style: styles.action,
+            disabled: key === undefined || busy !== null, onClick: probeNow
+          }, busy === 'probe' ? t('gatewayProbeBusy') : t('gatewayProbe')),
+          h('button', {
+            key: 'apply', type: 'button', style: styles.primary,
+            disabled: key === undefined || busy !== null,
+            onClick: function onClick() { applyNow(false); }
+          }, busy === 'apply' ? t('gatewayApplyBusy') : t('gatewayApply')),
+          h('button', {
+            key: 'remove', type: 'button', style: styles.action,
+            disabled: key === undefined || busy !== null,
+            onClick: function onClick() { applyNow(true); }
+          }, busy === 'remove' ? t('gatewayRemoveBusy') : t('gatewayRemove'))));
+      }
+
+      // The trade-off, one sentence per mode, plus the one thing the card cannot
+      // do for the reader: change the mode itself.
+      body.push(h('span', { key: 'tradeoff', style: styles.hint },
+        mode === 'vendor' ? t('modeVendorNote') : mode === 'gateway' ? t('modeGatewayNote') : t('modeCompanionNote')));
+      body.push(h('span', { key: 'switch', style: styles.hint }, t('modeSwitchNote')));
+      if (note !== null) {
+        body.push(h('p', { key: 'note', style: note.tone === 'warn' ? styles.warn : styles.ok, role: 'status' }, note.text));
+      }
+      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
+
+      return h('div', { key: 'mode', style: styles.section, 'data-workbuddy-kit-mode': true }, body);
+    }
+
+    /**
      * Version compatibility: does the installed provider accept this Harness?
      *
      * A bundle whose `engines.dsh` excludes the running DSH is installed and
@@ -932,9 +1202,6 @@ window.__ModuleLoader__.load({
       const verdict = manifest !== null ? manifest.satisfied : legacy !== null ? legacy.satisfied : null;
       const satisfied = verdict === true ? true : verdict === false ? false : null;
       const backups = manifest !== null && typeof manifest.backups === 'number' ? manifest.backups : 0;
-      const shown = function shown(value) {
-        return value === null || value === undefined || value === '' ? '—' : String(value);
-      };
       const pill = satisfied === true
         ? { label: t('compatOk'), style: styles.stateApplied }
         : satisfied === false
@@ -957,7 +1224,7 @@ window.__ModuleLoader__.load({
           const relaxed = result.payload !== undefined && asRecord(result.payload.relaxed) ? result.payload.relaxed : null;
           const range = relaxed !== null && typeof relaxed.engines === 'string' && relaxed.engines !== '' ? relaxed.engines : engines;
           setNote(relaxed !== null && relaxed.changed === true
-            ? tf(t, 'compatRelaxed', { engines: shown(range) })
+            ? tf(t, 'compatRelaxed', { engines: shownText(range) })
             : t('compatAlreadyOk'));
           // The reply carries the resulting document too, but re-reading keeps one
           // code path with every other action, and the extra GET is loopback.
@@ -990,12 +1257,12 @@ window.__ModuleLoader__.load({
           h('span', { style: styles.sectionTitle }, t('compatTitle')),
           h('span', { style: [styles.pill, pill.style] }, pill.label)),
         h('span', { key: 'facts', style: styles.facts },
-          tf(t, 'compatFacts', { runtime: shown(runtime), version: shown(version), engines: shown(engines) }))
+          tf(t, 'compatFacts', { runtime: shownText(runtime), version: shownText(version), engines: shownText(engines) }))
       ];
       if (satisfied === false) {
         body.push(h('div', { key: 'blocked', style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
           h('p', { style: styles.error, role: 'status' },
-            tf(t, 'compatMismatch', { runtime: shown(runtime), version: shown(version), engines: shown(engines) })),
+            tf(t, 'compatMismatch', { runtime: shownText(runtime), version: shownText(version), engines: shownText(engines) })),
           h('span', { style: styles.hint }, t('compatExemptHint'))));
       }
       if (row !== null) {
@@ -1014,10 +1281,15 @@ window.__ModuleLoader__.load({
           body.push(h('span', { key: 'row-hint', style: styles.hint }, t('rowHint')));
         }
       }
-      const actions = [h('button', {
-        key: 'relax', type: 'button', style: styles.primary,
-        disabled: key === undefined || busy !== null, onClick: relax
-      }, busy === 'compat' ? t('compatRelaxBusy') : t('compatRelax'))];
+      const actions = [];
+      // Vendor mode has no installed package to widen: the provider that ships in
+      // this bundle accepts the Harness by construction.
+      if (props.mode !== 'vendor') {
+        actions.push(h('button', {
+          key: 'relax', type: 'button', style: styles.primary,
+          disabled: key === undefined || busy !== null, onClick: relax
+        }, busy === 'compat' ? t('compatRelaxBusy') : t('compatRelax')));
+      }
       if (backups > 0) {
         actions.push(h('button', {
           key: 'restore', type: 'button', style: styles.action,
@@ -1025,7 +1297,7 @@ window.__ModuleLoader__.load({
         }, busy === 'restore' ? t('compatRestoreBusy') : t('compatRestore')));
         actions.push(h('span', { key: 'backups', style: styles.facts }, tf(t, 'compatBackups', { count: backups })));
       }
-      body.push(h('div', { key: 'actions', style: styles.actions }, actions));
+      if (actions.length > 0) body.push(h('div', { key: 'actions', style: styles.actions }, actions));
       if (props.relaxEngines === false) {
         body.push(h('span', { key: 'manual', style: styles.warn }, t('compatManualHint')));
       }
@@ -1053,7 +1325,7 @@ window.__ModuleLoader__.load({
       // is exactly the case where the provider status is absent, so gating it on
       // a successful provider read would hide the one explanation that matters.
       const compatBlock = h(CompatBlock, {
-        key: 'compat', t: t,
+        key: 'compat', t: t, mode: props.mode,
         manifest: props.manifest, compat: props.compat, row: props.row,
         version: props.version, relaxEngines: props.relaxEngines, kitKey: props.kitKey,
         onChanged: props.onChanged
@@ -1716,6 +1988,10 @@ window.__ModuleLoader__.load({
       const providerInfo = data !== null && asRecord(data.provider) ? data.provider : {};
       const kitVersion = typeof kitInfo.version === 'string' ? kitInfo.version : '?';
       const providerVersion = typeof providerInfo.version === 'string' ? providerInfo.version : null;
+      // Which provider path is live decides which blocks below make sense at all.
+      const mode = typeof kitInfo.mode === 'string' && (kitInfo.mode === 'vendor' || kitInfo.mode === 'gateway') ? kitInfo.mode : 'companion';
+      const vendorInfo = data !== null && asRecord(data.vendor) ? data.vendor : {};
+      const gatewayInfo = data !== null && asRecord(data.gateway) ? data.gateway : {};
       // The compatibility layer: `manifest` reports what `engines.dsh` says and
       // what the loader did with it; `compat` is the older verdict and stays as a
       // fallback; `row` is the loader's live phase (only `active` serves).
@@ -1731,7 +2007,15 @@ window.__ModuleLoader__.load({
         return asRecord(region) && region.signedIn !== true;
       });
       const headroom = data !== null ? transformOf(data, HEADROOM_TRANSFORM) : undefined;
-      const headroomApplied = headroom !== undefined && headroom.state === 'applied';
+      // In vendor mode there is no installed package to inspect; the fixes live
+      // inside the bundled provider and its VENDOR.json lists them, so that list
+      // is what says whether the headroom control has a target.
+      const vendorPatches = Array.isArray(vendorInfo.patches)
+        ? vendorInfo.patches.filter(function keepPatch(entry) { return typeof entry === 'string'; })
+        : [];
+      const headroomApplied = mode === 'vendor'
+        ? vendorPatches.indexOf(HEADROOM_TRANSFORM) !== -1
+        : headroom !== undefined && headroom.state === 'applied';
       const headroomTier = providerData !== null && typeof providerData.contextWindowHeadroom === 'string'
         ? providerData.contextWindowHeadroom : '0';
 
@@ -1764,21 +2048,35 @@ window.__ModuleLoader__.load({
           h('p', { style: styles.error, role: 'status' }, t('summaryUnavailable')),
           h('button', { type: 'button', style: styles.action, onClick: reloadAll }, t('retry'))));
       } else {
+        // The access mode explains why later blocks are absent, so it comes first.
+        children.push(h(ModeBlock, {
+          key: 'mode', t: t, mode: mode, vendor: vendorInfo, gateway: gatewayInfo,
+          kitKey: kitKey, onChanged: reloadAll
+        }));
         // `manifest` rides the kit status document, not the provider's, so the
         // compatibility block still renders when the provider routes 404.
         children.push(h(ProviderSection, {
           key: 'provider', t: t, status: providerState, provider: providerData,
           manifest: manifest, compat: legacyCompat, row: providerRow,
-          version: providerVersion, relaxEngines: relaxEngines,
+          version: providerVersion, relaxEngines: relaxEngines, mode: mode,
           kitKey: kitKey, onChanged: reloadAll
         }));
-        if (unsigned.length > 0 && providerKey !== undefined) {
-          children.push(h(LoginBlock, { key: 'login', t: t, controlKey: providerKey, regions: unsigned, onChanged: reloadAll }));
+        // Gateway mode owns accounts, token refresh, check-in and quota in
+        // buddy-switch: showing the account surface here would offer writes to
+        // the wrong store, and the sign-in flow would have no provider to talk to.
+        if (mode !== 'gateway') {
+          if (unsigned.length > 0 && providerKey !== undefined) {
+            children.push(h(LoginBlock, { key: 'login', t: t, controlKey: providerKey, regions: unsigned, onChanged: reloadAll }));
+          }
+          children.push(h(AccountsBlock, { key: 'accounts', t: t, regions: regions, providerKey: providerKey, onChanged: reloadAll }));
+          children.push(h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }));
+          children.push(h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }));
         }
-        children.push(h(AccountsBlock, { key: 'accounts', t: t, regions: regions, providerKey: providerKey, onChanged: reloadAll }));
-        children.push(h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }));
-        children.push(h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }));
-        children.push(h(PatchesBlock, { key: 'patches', t: t, data: data, kitKey: kitKey, onChanged: reloadAll }));
+        // Vendor mode has no package on disk to rewrite: the bundled provider
+        // already carries every fix, so a patch surface would only mislead.
+        if (mode !== 'vendor') {
+          children.push(h(PatchesBlock, { key: 'patches', t: t, data: data, kitKey: kitKey, onChanged: reloadAll }));
+        }
         children.push(h(HeadroomBlock, {
           key: 'headroom', t: t, applied: headroomApplied, tier: headroomTier,
           providerKey: providerKey, onChanged: reloadProvider
@@ -1795,7 +2093,7 @@ window.__ModuleLoader__.load({
     /**
      * The cached menu snapshot. Deliberately holds no control key: the key lives
      * only in component state, so a cache hit cannot skip a per-click key read.
-     * @type {{at:number, tier:string, applied:boolean, providerOk:boolean}|null}
+     * @type {{at:number, tier:string, applied:boolean, providerOk:boolean, selectable:boolean}|null}
      */
     let menuCache = null;
 
@@ -1820,13 +2118,22 @@ window.__ModuleLoader__.load({
 
     /** Reduce both documents to what the menu row needs. */
     function menuSnapshot(pair) {
-      const headroom = transformOf(pair.kit, HEADROOM_TRANSFORM);
-      const applied = headroom !== undefined && headroom.state === 'applied';
+      const kit = pair.kit;
+      const mode = kit !== null && asRecord(kit.kit) && typeof kit.kit.mode === 'string' ? kit.kit.mode : 'companion';
+      const headroom = transformOf(kit, HEADROOM_TRANSFORM);
+      // Vendor mode has no installed package to inspect: the bundled provider
+      // ships the fix and VENDOR.json is the list that proves it.
+      const vendorPatches = kit !== null && asRecord(kit.vendor) && Array.isArray(kit.vendor.patches) ? kit.vendor.patches : [];
+      const applied = mode === 'vendor'
+        ? vendorPatches.indexOf(HEADROOM_TRANSFORM) !== -1
+        : headroom !== undefined && headroom.state === 'applied';
       const provider = pair.provider;
       const tier = provider !== null && typeof provider.contextWindowHeadroom === 'string'
         && HEADROOM_TIERS.indexOf(provider.contextWindowHeadroom) !== -1
         ? provider.contextWindowHeadroom : '0';
-      return { at: Date.now(), tier: tier, applied: applied, providerOk: provider !== null };
+      // Gateway mode runs no provider here, so the control route this row posts to
+      // does not exist; keep the row visible but inert rather than failing a click.
+      return { at: Date.now(), tier: tier, applied: applied, providerOk: provider !== null, selectable: mode !== 'gateway' };
     }
 
     /**
@@ -1878,7 +2185,7 @@ window.__ModuleLoader__.load({
       );
 
       const current = snap !== null && HEADROOM_TIERS.indexOf(snap.tier) !== -1 ? snap.tier : '0';
-      const disabled = props.locked === true || busy || snap === null || snap.applied !== true;
+      const disabled = props.locked === true || busy || snap === null || snap.applied !== true || snap.selectable === false;
 
       const choose = function choose(tier) {
         if (disabled || tier === current) return;
@@ -1902,7 +2209,7 @@ window.__ModuleLoader__.load({
               if (!alive.current) return;
               setBusy(false);
               setKey(controlKey);
-              const next = { at: Date.now(), tier: tier, applied: snap !== null && snap.applied === true, providerOk: true };
+              const next = { at: Date.now(), tier: tier, applied: snap !== null && snap.applied === true, providerOk: true, selectable: true };
               menuCache = next;
               setSnap(next);
               if (typeof props.dismiss === 'function') props.dismiss();
