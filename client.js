@@ -58,6 +58,8 @@ window.__ModuleLoader__.load({
     const IMPORT_BATCH = 8;
     /** The headroom tiers the patch understands, as strings (the config values). */
     const HEADROOM_TIERS = ['0', '5', '10'];
+    /** A balance package running out within this window earns one warning line. */
+    const CREDIT_WARNING_MS = 72 * 60 * 60 * 1000;
     /** The transform whose application enables the headroom control. */
     const HEADROOM_TRANSFORM = 'contextHeadroom';
     /**
@@ -152,7 +154,7 @@ window.__ModuleLoader__.load({
       settingsTitle: 'WorkBuddy 设置（增强包）',
       settingsStateTitle: '状态',
       settingsRegionLine: '{region}：{signedIn} · 账号 {count} · {scope}',
-      settingsUnavailable: '读不到 dsh-workbuddy 的状态，下面的控件暂时不可用（provider 被停用、还没加载，或运行在别的模式）。',
+      settingsUnavailable: '读不到 dsh-workbuddy 的状态，依赖它的控件暂时不可用（provider 被停用、还没加载，或运行在别的模式）。',
       settingsUnavailableVendor: '内置 provider 当前是 {state}，没有可控制的 provider。',
       settingsUnavailableGateway: '当前是 buddy-switch 网关模式：DSH 里没有 provider 可配置，账号和配额都在 buddy-switch 里。',
       settingsModelsTitle: '模型范围与开关',
@@ -175,6 +177,13 @@ window.__ModuleLoader__.load({
       settingsModelAria: '模型 {model}',
       settingsFooter: '账号导入 / 导出与补丁状态在「插件 → DSH WorkBuddy」的卡片里。',
       settingsActionFailed: '操作失败：{message}',
+      logout: '登出',
+      logoutConfirm: '登出「{region}」会删除该区由插件保存的登录凭证并清空账号列表，之后需要重新登录。确定吗？',
+      logoutFailed: '登出失败：{message}',
+      logoutHint: '登出按区域进行；账号会从列表里消失，需要重新登录或重新导入。',
+      accountCredits: '余额 {total}',
+      accountExpiring: '{date} 到期，剩 {remain}',
+      accountPackageTitle: '{name}：剩 {remain} / {size}',
       signedIn: '已登录',
       signedOut: '未登录',
       accountsCount: '账号 {count} 个',
@@ -361,7 +370,7 @@ window.__ModuleLoader__.load({
       settingsTitle: 'WorkBuddy settings (kit)',
       settingsStateTitle: 'State',
       settingsRegionLine: '{region}: {signedIn} · {count} account(s) · {scope}',
-      settingsUnavailable: 'The dsh-workbuddy status is unreachable, so the controls below are disabled (the provider is disabled, not loaded yet, or running in another mode).',
+      settingsUnavailable: 'The dsh-workbuddy status is unreachable, so the controls that depend on it are disabled (the provider is disabled, not loaded yet, or running in another mode).',
       settingsUnavailableVendor: 'The bundled provider is {state}, so there is no provider to control.',
       settingsUnavailableGateway: 'This is buddy-switch gateway mode: no provider runs in DSH, and accounts and quota live in buddy-switch.',
       settingsModelsTitle: 'Model scope and switches',
@@ -384,6 +393,13 @@ window.__ModuleLoader__.load({
       settingsModelAria: 'Model {model}',
       settingsFooter: 'Account import/export and patch status live on the Plugins → DSH WorkBuddy card.',
       settingsActionFailed: 'The action failed: {message}',
+      logout: 'Sign out',
+      logoutConfirm: 'Signing out of {region} deletes the credential copies this plugin stored and clears that region’s account list; you will need to sign in again. Continue?',
+      logoutFailed: 'Could not sign out: {message}',
+      logoutHint: 'Signing out is per region: the accounts disappear from the list until you sign in or import again.',
+      accountCredits: 'Balance {total}',
+      accountExpiring: 'expires {date}, {remain} left',
+      accountPackageTitle: '{name}: {remain} of {size} left',
       signedIn: 'Signed in',
       signedOut: 'Signed out',
       accountsCount: '{count} account(s)',
@@ -1018,6 +1034,34 @@ window.__ModuleLoader__.load({
         .join('、');
     }
 
+    /**
+     * The package most likely to run out first, but only when it expires soon.
+     *
+     * The provider reports one row per purchased package. Rendering the whole
+     * list on an account line would be noise, so the card shows at most one
+     * warning: the nearest expiry among packages that still carry balance, and
+     * only when it lands inside CREDIT_WARNING_MS.
+     */
+    function expiringPackage(credits, now) {
+      if (!asRecord(credits) || !Array.isArray(credits.accounts)) return undefined;
+      let best;
+      credits.accounts.forEach(function each(entry) {
+        if (!asRecord(entry)) return;
+        const remain = typeof entry.remain === 'number' ? entry.remain : 0;
+        const expiresAt = typeof entry.expiresAt === 'number' ? entry.expiresAt : 0;
+        if (remain <= 0 || expiresAt <= 0 || expiresAt > now + CREDIT_WARNING_MS) return;
+        if (best === undefined || expiresAt < best.expiresAt) {
+          best = {
+            packageName: typeof entry.packageName === 'string' ? entry.packageName : '',
+            remain: remain,
+            size: typeof entry.size === 'number' ? entry.size : 0,
+            expiresAt: expiresAt
+          };
+        }
+      });
+      return best;
+    }
+
     /** One readable line for a reload report, or null when none has run. */
     function reloadText(t, reload) {
       if (!asRecord(reload) || reload.at === null || reload.at === undefined) return null;
@@ -1311,7 +1355,14 @@ window.__ModuleLoader__.load({
       const mode = kitData !== null && asRecord(kitData.kit) && typeof kitData.kit.mode === 'string' ? kitData.kit.mode : 'companion';
       const vendorState = kitData !== null && asRecord(kitData.vendor) && typeof kitData.vendor.state === 'string' ? kitData.vendor.state : null;
       const key = providerData !== null && typeof providerData.controlKey === 'string' ? providerData.controlKey : undefined;
+      const kitKey = kitData !== null && typeof kitData.key === 'string' ? kitData.key : undefined;
+      const kitRegions = kitData !== null && Array.isArray(kitData.accounts) ? kitData.accounts : [];
       const regions = providerData !== null && Array.isArray(providerData.regions) ? providerData.regions.filter(asRecord) : [];
+      const unsignedRegions = regions.filter(function unsigned(region) { return region.signedIn !== true; });
+      const signedInRegions = regions.filter(function signed(region) { return region.signedIn === true; });
+      // Gateway mode owns accounts, token refresh, check-in and quota in
+      // buddy-switch, so no account surface may appear here.
+      const accountsVisible = mode !== 'gateway';
       const available = providerData !== null && key !== undefined;
       const disabled = !available || busy !== null;
 
@@ -1487,6 +1538,22 @@ window.__ModuleLoader__.load({
         stateLines.length === 0 ? null : h('div', { style: styles.section },
           h('span', { key: 'title', style: styles.sectionTitle }, t('settingsStateTitle')),
           stateLines),
+        mode === 'gateway' ? h('span', { key: 'gateway-owned', style: styles.hint }, t('gatewayOwnedNote')) : null,
+        accountsVisible && key !== undefined && (unsignedRegions.length > 0 || signedInRegions.length > 0)
+          ? h(LoginBlock, {
+              key: 'login', t: t, controlKey: key,
+              regions: unsignedRegions, signedInRegions: signedInRegions,
+              onChanged: reloadAll
+            })
+          : null,
+        accountsVisible
+          ? h(AccountsBlock, {
+              key: 'accounts', t: t, regions: kitRegions, providerKey: key,
+              providerRegions: regions, onChanged: reloadAll
+            })
+          : null,
+        accountsVisible ? h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }) : null,
+        accountsVisible ? h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }) : null,
         h('div', { style: styles.section },
           h('span', { key: 'title', style: styles.sectionTitle }, t('settingsModelsTitle')),
           modelBlocks.length === 0
@@ -1752,9 +1819,12 @@ window.__ModuleLoader__.load({
       const key = props.controlKey;
       const regions = props.regions;
       const changed = props.onChanged;
+      const signedInRegions = Array.isArray(props.signedInRegions) ? props.signedInRegions : [];
       const [pending, setPending] = React.useState(null);
       const [failure, setFailure] = React.useState(null);
       const [copied, setCopied] = React.useState(false);
+      const [logoutBusy, setLogoutBusy] = React.useState(null);
+      const [logoutNote, setLogoutNote] = React.useState(null);
       const alive = useAlive();
 
       React.useEffect(
@@ -1822,6 +1892,26 @@ window.__ModuleLoader__.load({
         });
       };
 
+      const signOut = function signOut(region) {
+        if (key === undefined || logoutBusy !== null) return;
+        if (!window.confirm(tf(t, 'logoutConfirm', { region: regionLabel(t, region) }))) return;
+        setLogoutBusy(region);
+        setLogoutNote(null);
+        setFailure(null);
+        postProvider(key, { action: 'logout', region: region }).then(function finished(result) {
+          if (!alive.current) return;
+          setLogoutBusy(null);
+          if (!result.ok) {
+            const detail = result.detail !== '' ? result.detail : result.error !== '' ? result.error : 'HTTP ' + String(result.status);
+            setLogoutNote({ ok: false, text: tf(t, 'logoutFailed', { message: detail }) });
+            return;
+          }
+          // The provider deletes the region's credential files, so both documents
+          // change: the caller reloads the provider status and the kit store.
+          changed();
+        });
+      };
+
       const copy = function copy(url) {
         if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') return;
         navigator.clipboard.writeText(url).then(
@@ -1855,8 +1945,23 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', style: styles.action, onClick: function onClick() { setPending(null); } },
             t('loginCancel'))));
       }
+      if (signedInRegions.length > 0) {
+        body.push(h('span', { key: 'logout-hint', style: styles.facts }, t('logoutHint')));
+        body.push(h('div', { key: 'logout-actions', style: styles.actions }, signedInRegions.map(function each(region) {
+          const id = String((region && region.region) || region || '');
+          return h('button', {
+            key: 'logout-' + id, type: 'button',
+            style: key === undefined || logoutBusy !== null ? { ...styles.action, ...styles.disabled } : styles.action,
+            disabled: key === undefined || logoutBusy !== null || pending !== null,
+            onClick: function onClick() { signOut(id); }
+          }, t('logout') + ' · ' + regionLabel(t, id));
+        })));
+      }
       if (failure !== null) {
         body.push(h('p', { key: 'login-error', style: styles.error, role: 'status' }, tf(t, 'loginFailed', { message: failure })));
+      }
+      if (logoutNote !== null) {
+        body.push(h('p', { key: 'logout-note', style: logoutNote.ok ? styles.ok : styles.error, role: 'status' }, logoutNote.text));
       }
       return h('div', { key: 'login', style: styles.login }, body);
     }
@@ -1875,6 +1980,18 @@ window.__ModuleLoader__.load({
       const regions = props.regions;
       const controlKey = props.providerKey;
       const changed = props.onChanged;
+      // The kit store carries no balances; the provider's own document does, so
+      // the two are joined on the account id (already region-prefixed by both).
+      const providerRegions = Array.isArray(props.providerRegions) ? props.providerRegions : [];
+      const creditsById = {};
+      providerRegions.forEach(function eachRegion(region) {
+        if (!asRecord(region) || !Array.isArray(region.accounts)) return;
+        const regionId = String(region.region || '');
+        region.accounts.forEach(function eachAccount(account) {
+          if (asRecord(account) && typeof account.id === 'string') creditsById[regionId + '/' + account.id] = account;
+        });
+      });
+      const now = Date.now();
       const [busy, setBusy] = React.useState(null);
       const [failure, setFailure] = React.useState(null);
       const alive = useAlive();
@@ -1912,6 +2029,11 @@ window.__ModuleLoader__.load({
           const facts = [regionLabel(t, regionId), editionLabel(t, account.edition)];
           const expiry = expiryText(t, account.expiresAtMs);
           if (expiry !== undefined) facts.push(expiry);
+          const providerAccount = creditsById[regionId + '/' + accountId];
+          const credits = asRecord(providerAccount) && asRecord(providerAccount.credits) ? providerAccount.credits : null;
+          const balance = credits !== null && typeof credits.total === 'number' ? credits.total : undefined;
+          if (balance !== undefined) facts.push(tf(t, 'accountCredits', { total: balance }));
+          const expiring = credits === null ? undefined : expiringPackage(credits, now);
           const actions = [];
           if (!selected) {
             actions.push(h('button', {
@@ -1937,7 +2059,19 @@ window.__ModuleLoader__.load({
                 h('span', { style: styles.facts }, facts.join(' · ')),
                 h('span', { style: styles.actions }, actions))),
             typeof account.note === 'string' && account.note !== ''
-              ? h('span', { style: styles.noteFact }, account.note) : null));
+              ? h('span', { style: styles.noteFact }, account.note) : null,
+            expiring === undefined ? null
+              : h('span', {
+                  style: styles.warn,
+                  title: tf(t, 'accountPackageTitle', {
+                    name: expiring.packageName === '' ? '—' : expiring.packageName,
+                    remain: expiring.remain,
+                    size: expiring.size
+                  })
+                }, tf(t, 'accountExpiring', {
+                  date: new Date(expiring.expiresAt).toLocaleDateString(),
+                  remain: expiring.remain
+                }))));
         });
       });
 
@@ -2382,6 +2516,9 @@ window.__ModuleLoader__.load({
       const unsigned = providerRegions.filter(function unsignedRegion(region) {
         return asRecord(region) && region.signedIn !== true;
       });
+      const signedRegions = providerRegions.filter(function signedRegion(region) {
+        return asRecord(region) && region.signedIn === true;
+      });
       const headroom = data !== null ? transformOf(data, HEADROOM_TRANSFORM) : undefined;
       // In vendor mode there is no installed package to inspect; the fixes live
       // inside the bundled provider and its VENDOR.json lists them, so that list
@@ -2441,10 +2578,19 @@ window.__ModuleLoader__.load({
         // buddy-switch: showing the account surface here would offer writes to
         // the wrong store, and the sign-in flow would have no provider to talk to.
         if (mode !== 'gateway') {
-          if (unsigned.length > 0 && providerKey !== undefined) {
-            children.push(h(LoginBlock, { key: 'login', t: t, controlKey: providerKey, regions: unsigned, onChanged: reloadAll }));
+          // Signed-in regions still need the block: that is where 登出 lives.
+          if (providerKey !== undefined && (unsigned.length > 0 || signedRegions.length > 0)) {
+            children.push(h(LoginBlock, {
+              key: 'login', t: t, controlKey: providerKey,
+              regions: unsigned, signedInRegions: signedRegions, onChanged: reloadAll
+            }));
           }
-          children.push(h(AccountsBlock, { key: 'accounts', t: t, regions: regions, providerKey: providerKey, onChanged: reloadAll }));
+          // `providerRegions` joins the provider's balances onto the kit account
+          // rows; both documents are already loaded here.
+          children.push(h(AccountsBlock, {
+            key: 'accounts', t: t, regions: regions, providerKey: providerKey,
+            providerRegions: providerRegions, onChanged: reloadAll
+          }));
           children.push(h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }));
           children.push(h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }));
         }
