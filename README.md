@@ -143,6 +143,7 @@ There are only two ways out, and both are your call: move to a provider release 
 ## Where it shows up
 
 - **Plugins → DSH WorkBuddy**: the full card (sign-in, accounts, import, export, patch state, headroom).
+- **Settings → WorkBuddy Kit**: model scope (free / all), per-model switches, enable/disable all, auto check-in, per-region connectivity test, and the headroom tiers. Upstream's browser half is not part of the `vendor` copy, so this section is registered by this bundle (`settings.section` id `workbuddy-kit`, coexisting with upstream's section in companion mode).
 - **Model menu**: one extra row, "Context window headroom", with the three tiers one click away.
 
 ## Security boundary

@@ -121,7 +121,7 @@ test('registers one locale dictionary covering zh and en', () => {
 
 test('registers the bundle card and the model-menu row in the expected slots', () => {
   const { registrations, slots } = loadClient()
-  assert.deepEqual(slots.sort(), ['conversation.input.model.options', 'plugins.bundle.config'])
+  assert.deepEqual(slots.sort(), ['conversation.input.model.options', 'plugins.bundle.config', 'settings.section'])
   const card = registrations.find((entry) => entry.options.name === 'plugins.bundle.config')
   assert.ok(card)
   assert.equal(card.options.key, 'dsh-workbuddy', 'the card must replace the provider page cell')
@@ -129,6 +129,13 @@ test('registers the bundle card and the model-menu row in the expected slots', (
   assert.ok(menu)
   assert.equal(menu.options.id, 'workbuddy-kit-headroom')
   assert.equal(typeof menu.options.order, 'number')
+  // A Settings section of our own: in vendor mode the upstream browser half is not
+  // shipped, so without this entry the Settings page has no WorkBuddy surface.
+  const settings = registrations.find((entry) => entry.options.name === 'settings.section')
+  assert.ok(settings, 'settings.section must be registered')
+  assert.equal(settings.options.id, 'workbuddy-kit')
+  assert.equal(typeof settings.options.order, 'number')
+  assert.equal(settings.options.locale, 'workbuddy-kit')
 })
 
 test('both components render without throwing', () => {
