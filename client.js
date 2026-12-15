@@ -1,0 +1,1760 @@
+/**
+ * Browser half: the configuration card on the `dsh-workbuddy` bundle page of the
+ * Plugins panel, plus one compact row in the model menu.
+ *
+ * Three jobs, all of them things the provider's own browser half cannot do:
+ *
+ * 1. **Import accounts from a JSON export** instead of one browser sign-in per
+ *    account. The provider's store is two JSON files it owns end to end, so this
+ *    bundle's Host half writes them directly and reloads the provider row; here
+ *    the text is pasted or picked, split into batches, and the Host's verdict is
+ *    reported. Tokens never leave the machine: paste and POST both stay on a
+ *    loopback route.
+ * 2. **Keep two known upstream defects patched.** The Host engine inspects and
+ *    rewrites the installed bundle; this card reports each transform's state and
+ *    offers apply / restore / reload. The engine never writes a file it could not
+ *    parse, so a refused transform names the anchor that moved instead.
+ * 3. **Pick the context-window headroom** without editing a YAML config: a
+ *    three-way control in the card and one row in the model menu, both driving
+ *    the provider control action the headroom patch adds.
+ *
+ * The sign-in block is kept from the original card for the reason it existed
+ * there: the provider asks its own Host to open the authorization page with a
+ * local browser launcher, which is a no-op on a headless server. Here the URL is
+ * opened in the user's own browser while completion is still polled Host-side.
+ *
+ * Everything visible goes through the `workbuddy-kit` dictionary; every request
+ * is abortable; the per-process control keys live only in component state.
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-workbuddy-kit',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+
+    /** Dictionary namespace owned by this plugin. */
+    const NS = 'workbuddy-kit';
+    /** Bundle whose page hosts the card. */
+    const PACKAGE_NAME = 'dsh-workbuddy';
+    /** This kit's status route (read-only, Host/Origin fenced). */
+    const KIT_STATUS_PATH = '/plugins/workbuddy-kit/status';
+    /** This kit's action route; every call needs the per-process key. */
+    const KIT_ACTION_PATH = '/plugins/workbuddy-kit/action';
+    /** Header carrying this kit's control key. */
+    const KIT_KEY_HEADER = 'x-workbuddy-kit-key';
+    /** The provider's own read route (sign-in state, accounts, model scope). */
+    const PROVIDER_STATUS_PATH = '/plugins/dsh-workbuddy/status';
+    /** The provider's own control route; sign-in and account actions go here. */
+    const PROVIDER_CONTROL_PATH = '/plugins/dsh-workbuddy/control';
+    /** Header carrying the provider's control key. */
+    const PROVIDER_KEY_HEADER = 'x-workbuddy-control-key';
+    /** Login completion poll interval; the Host polls upstream itself. */
+    const LOGIN_POLL_MS = 3000;
+    /**
+     * Accounts per import request. One credential is two JWTs (~3.4 KB), so a
+     * 200-account export would exceed the route's 512 KB body cap in one shot;
+     * eight keeps every body small and still finishes a large export quickly.
+     */
+    const IMPORT_BATCH = 8;
+    /** The headroom tiers the patch understands, as strings (the config values). */
+    const HEADROOM_TIERS = ['0', '5', '10'];
+    /** The transform whose application enables the headroom control. */
+    const HEADROOM_TRANSFORM = 'contextHeadroom';
+    /**
+     * How long a model-menu read stays usable. The row mounts whenever the model
+     * menu opens, so this cache turns repeated opens into zero requests while
+     * still picking up a change made in the card within half a minute.
+     */
+    const MENU_CACHE_MS = 30000;
+
+    /** Simplified Chinese copy. */
+    const zh = {
+      title: 'WorkBuddy 增强包',
+      subtitle: '账号导入 · 兼容补丁',
+      kitVersion: '增强包 v{version}',
+      providerVersion: 'dsh-workbuddy {version}',
+      providerMissing: 'dsh-workbuddy 未安装',
+      refresh: '刷新',
+      retry: '重试',
+      loading: '正在读取状态…',
+      summaryLine: 'v{version} · {accounts} 个账号 · 补丁 {applied}/{total}',
+      summaryUnavailable: '状态不可用',
+      summaryLoading: '读取中…',
+      failed: '状态接口返回 HTTP {status}',
+      network: '读取失败：{message}',
+      regionGlobal: '国际版',
+      regionCn: '国内版',
+      regionOther: '区域 {region}',
+      providerTitle: '供应商状态',
+      providerLoading: '正在读取 dsh-workbuddy 状态…',
+      providerUnavailable: '读不到 dsh-workbuddy 的状态（插件可能被停用或还没加载）。',
+      compatMismatch:
+        '与当前 DSH {runtime} 不兼容：dsh-workbuddy {version} 只声明支持 {engines}，插件行因此没有被加载，账号和模型都用不了。',
+      compatExemptHint: '如果已为这个版本加了版本豁免，可以忽略这条。',
+      signedIn: '已登录',
+      signedOut: '未登录',
+      accountsCount: '账号 {count} 个',
+      scopeFree: '仅免费模型',
+      scopeAll: '含付费模型',
+      scopeUnknown: '模型范围未知',
+      checkin: '自动签到',
+      on: '开',
+      off: '关',
+      loginTitle: '账号登录',
+      loginHint:
+        '插件原本让宿主机自己打开授权页，但这台机器上没有浏览器，所以打不开（「设置 → WorkBuddy」里那个「登录」按钮因此在服务器上点了没反应）。点下面的按钮，授权页会在你自己的浏览器里打开；服务器只负责等结果。',
+      loginGlobal: '登录国际版',
+      loginCn: '登录国内版',
+      loginWaiting: '已打开授权页，等你完成授权…',
+      loginPopupBlocked: '如果新标签页被浏览器拦截，点这个链接手动打开：',
+      loginCopy: '复制链接',
+      loginCopied: '已复制',
+      loginCancel: '取消',
+      loginFailed: '发起登录失败：{message}',
+      accountsTitle: '账号',
+      accountsHint: '切换立刻生效；删除会移除该账号的凭证（无法撤销）。',
+      accountsEmpty: '还没有导入任何账号。',
+      accountCurrent: '当前',
+      accountUse: '切换',
+      accountRemove: '删除',
+      accountConfirmRemove: '确定要删除账号「{name}」吗？',
+      accountEditionPersonal: '个人版',
+      accountEditionEducation: '教育版',
+      accountEditionUnknown: '版本未知',
+      accountExpires: '{date} 到期',
+      accountManual: '切换和删除走 dsh-workbuddy 的控制接口；读不到它的状态时按钮不可用。',
+      accountsError: '账号文件读取失败：{detail}',
+      importTitle: '导入账号',
+      importHint:
+        '粘贴账号 JSON（buddy-switch 等扩展导出的数组，或单个账号对象；支持 access_token / refresh_token 形式，也支持插件自己的 credential 形式），或选择一个 JSON 文件。导入后账号直接可用，不必再逐个点授权。',
+      importPlaceholder: '[{ "access_token": "…", "refresh_token": "…", "uid": "…", "nickname": "…" }]',
+      importPick: '选择 JSON 文件…',
+      importRegionAuto: '自动判定',
+      importSubmit: '导入',
+      importRunning: '正在导入…',
+      importCount: '识别到 {count} 条记录',
+      importBatch: '正在导入第 {index}/{total} 批…',
+      importDone: '导入完成：新增 {added} 个，更新 {updated} 个。',
+      importReloadOk: 'dsh-workbuddy 已重载，新账号已在内存里生效。',
+      importReloadStale:
+        'dsh-workbuddy 没有重载成功（{detail}）。它内存里仍是旧账号列表，下次刷新可能把旧列表写回文件——请到插件页手动重载一次。',
+      importEmpty: '没有解析出任何账号记录。',
+      importBroken: 'JSON 解析失败：{message}',
+      importPartial: '已导入 {count} 个后失败：{message}',
+      importNoRegion: '自动判定无法确定区域（{indexes} 等 {count} 条没有域名）。请手动选择国内版或国际版。',
+      importShape: '第 {index} 条不是账号对象。',
+      importPosition: '语句里第 {position} 条',
+      importTokenHint: '这一条缺少 access_token。',
+      importUnknownRegionHint: '自动判定失败时，请手动选择国内版或国际版再试。',
+      importKeyStale: '控制密钥已失效（服务可能重启过），请刷新后重试。',
+      exportTitle: '导出账号',
+      exportHint: '导出的是明文凭据（含 access_token / refresh_token），只导到你自己信任的地方。',
+      exportSubmit: '导出 JSON',
+      exportRunning: '正在导出…',
+      exportDone: '已导出 {count} 个账号。',
+      exportEmpty: '没有可导出的账号。',
+      exportFailed: '导出失败：{message}',
+      patchTitle: '兼容补丁',
+      patchHint:
+        '两个补丁都会就地改写 dsh-workbuddy 的入口文件。应用前先整份校验锚点，结果必须能通过语法检查才会写盘，写盘前还会留一份备份。',
+      patchApplied: '已应用',
+      patchReady: '待应用',
+      patchUnsupported: '不匹配',
+      patchMissing: '未找到',
+      patchApply: '应用补丁',
+      patchRestore: '恢复备份',
+      patchRestoreConfirm: '恢复最近一次备份会覆盖当前的 dsh-workbuddy 入口文件，确定吗？',
+      patchReload: '重载插件',
+      patchBusy: '处理中…',
+      patchAppliedDone: '已应用：{ids}',
+      patchNothing: '没有需要应用的补丁。',
+      patchRestored: '已恢复到备份 {file}。',
+      patchFailed: '操作失败：{message}',
+      patchUnsupportedHint: '上游文件里找不到这些锚点：{anchors}。等这个包适配新版本后再试。',
+      patchBackups: '备份 {count} 个',
+      patchNoProvider: '没有找到 dsh-workbuddy 的入口文件，无法打补丁。',
+      reloadTitle: '最近一次重载',
+      reloadOk: '成功',
+      reloadFailed: '失败',
+      reloadLine: '{at} · {state}',
+      reloadDetail: '{entry}：{application}',
+      reloadNever: '还没有重载记录。',
+      anchor: '{label} ×{count}',
+      headroomTitle: '上下文余量',
+      headroomHint:
+        '在模型真实窗口之上多声明 0/5/10%，让压缩在真实容量之后触发，而不是整轮请求失败。只会调大，不会调小。',
+      headroomDisabled: '需要先应用「上下文档位余量」补丁，这里才能调整。',
+      headroomFailed: '设置失败：{message}',
+      headroomOption: '{percent}%',
+      headroomAria: '上下文余量 {percent}%',
+      headroomSaving: '正在保存…',
+      whereTitle: '其余配置在「设置 → WorkBuddy」',
+      whereBody: '模型范围、禁用模型、自动签到和连通检测都在那个面板里完成。这张卡片负责账号导入和补丁。'
+    };
+
+    /** English copy. */
+    const en = {
+      title: 'WorkBuddy Kit',
+      subtitle: 'Account import · compatibility patches',
+      kitVersion: 'kit v{version}',
+      providerVersion: 'dsh-workbuddy {version}',
+      providerMissing: 'dsh-workbuddy is not installed',
+      refresh: 'Refresh',
+      retry: 'Retry',
+      loading: 'Reading the status…',
+      summaryLine: 'v{version} · {accounts} account(s) · patches {applied}/{total}',
+      summaryUnavailable: 'Status unavailable',
+      summaryLoading: 'Reading…',
+      failed: 'The status route answered HTTP {status}',
+      network: 'Could not read the status: {message}',
+      regionGlobal: 'International',
+      regionCn: 'Domestic',
+      regionOther: 'Region {region}',
+      providerTitle: 'Provider state',
+      providerLoading: 'Reading the dsh-workbuddy status…',
+      providerUnavailable: 'The dsh-workbuddy status is unreachable (the provider may be disabled or not loaded yet).',
+      compatMismatch:
+        'Incompatible with this DSH {runtime}: dsh-workbuddy {version} declares support for {engines} only, so the loader skips every row it contributes — accounts and models are unavailable.',
+      compatExemptHint: 'If a version exemption was granted for this pair, ignore this.',
+      signedIn: 'Signed in',
+      signedOut: 'Signed out',
+      accountsCount: '{count} account(s)',
+      scopeFree: 'Free models only',
+      scopeAll: 'Includes paid models',
+      scopeUnknown: 'Model scope unknown',
+      checkin: 'Auto check-in',
+      on: 'on',
+      off: 'off',
+      loginTitle: 'Account sign-in',
+      loginHint:
+        'The provider asks its own host to open the authorization page, which cannot work on a headless server — that is also why the sign-in button in Settings > WorkBuddy does nothing here. The buttons below open it in your browser instead; the server only waits for the result.',
+      loginGlobal: 'Sign in (international)',
+      loginCn: 'Sign in (domestic)',
+      loginWaiting: 'Authorization page opened — waiting for you to finish…',
+      loginPopupBlocked: 'If the new tab was blocked, open it manually:',
+      loginCopy: 'Copy link',
+      loginCopied: 'Copied',
+      loginCancel: 'Cancel',
+      loginFailed: 'Could not start sign-in: {message}',
+      accountsTitle: 'Accounts',
+      accountsHint: 'Switching applies immediately; removing deletes that account credential (cannot be undone).',
+      accountsEmpty: 'No account has been imported yet.',
+      accountCurrent: 'current',
+      accountUse: 'Switch',
+      accountRemove: 'Remove',
+      accountConfirmRemove: 'Remove the credential for “{name}”?',
+      accountEditionPersonal: 'personal',
+      accountEditionEducation: 'education',
+      accountEditionUnknown: 'edition unknown',
+      accountExpires: 'expires {date}',
+      accountManual: 'Switch and remove go through the dsh-workbuddy control route; without its status they are unavailable.',
+      accountsError: 'The account file could not be read: {detail}',
+      importTitle: 'Import accounts',
+      importHint:
+        'Paste account JSON (an array exported by buddy-switch and friends, or a single account object; `access_token` / `refresh_token` shape, or the provider’s own `credential` shape), or pick a JSON file. Imported accounts work right away — no authorization page per account.',
+      importPlaceholder: '[{ "access_token": "…", "refresh_token": "…", "uid": "…", "nickname": "…" }]',
+      importPick: 'Choose a JSON file…',
+      importRegionAuto: 'Detect automatically',
+      importSubmit: 'Import',
+      importRunning: 'Importing…',
+      importCount: '{count} record(s) detected',
+      importBatch: 'Importing batch {index}/{total}…',
+      importDone: 'Import finished: {added} added, {updated} updated.',
+      importReloadOk: 'dsh-workbuddy was reloaded, so the new accounts are live in memory.',
+      importReloadStale:
+        'dsh-workbuddy did not reload ({detail}). It still holds the old list in memory and may write that list back over the files on its next refresh — reload the provider row from the Plugins page.',
+      importEmpty: 'No account record could be read from that document.',
+      importBroken: 'Could not parse the JSON: {message}',
+      importPartial: 'Failed after importing {count} account(s): {message}',
+      importNoRegion:
+        'Automatic detection cannot decide the region ({count} record(s) such as #{indexes} name no domain). Pick domestic or international manually.',
+      importShape: 'Record {index} is not an account object.',
+      importPosition: 'record {position} in the request',
+      importTokenHint: 'That record has no access_token.',
+      importUnknownRegionHint: 'When automatic detection fails, choose domestic or international yourself and retry.',
+      importKeyStale: 'The control key is stale (the server may have restarted). Refresh and try again.',
+      exportTitle: 'Export accounts',
+      exportHint: 'The export contains plaintext credentials (access_token / refresh_token). Only download it somewhere you trust.',
+      exportSubmit: 'Export JSON',
+      exportRunning: 'Exporting…',
+      exportDone: 'Exported {count} account(s).',
+      exportEmpty: 'There is no account to export.',
+      exportFailed: 'Export failed: {message}',
+      patchTitle: 'Compatibility patches',
+      patchHint:
+        'Both patches rewrite the installed dsh-workbuddy entry file. Every anchor is checked first, the result must pass a syntax check before it is written, and the previous file is backed up.',
+      patchApplied: 'Applied',
+      patchReady: 'Ready',
+      patchUnsupported: 'Mismatch',
+      patchMissing: 'Missing',
+      patchApply: 'Apply patches',
+      patchRestore: 'Restore backup',
+      patchRestoreConfirm: 'Restoring the newest backup overwrites the current dsh-workbuddy entry file. Continue?',
+      patchReload: 'Reload plugin',
+      patchBusy: 'Working…',
+      patchAppliedDone: 'Applied: {ids}',
+      patchNothing: 'Nothing needed to be applied.',
+      patchRestored: 'Restored the backup {file}.',
+      patchFailed: 'The action failed: {message}',
+      patchUnsupportedHint: 'These anchors are missing from the upstream file: {anchors}. Retry once this package supports the new release.',
+      patchBackups: '{count} backup(s)',
+      patchNoProvider: 'The dsh-workbuddy entry file was not found, so nothing can be patched.',
+      reloadTitle: 'Last reload',
+      reloadOk: 'succeeded',
+      reloadFailed: 'failed',
+      reloadLine: '{at} · {state}',
+      reloadDetail: '{entry}: {application}',
+      reloadNever: 'No reload has happened yet.',
+      anchor: '{label} ×{count}',
+      headroomTitle: 'Context headroom',
+      headroomHint:
+        'Declare 0/5/10% more than a model’s real window so compaction fires just past true capacity instead of failing the turn. It only ever grows the window, never shrinks it.',
+      headroomDisabled: 'Apply the context-window headroom patch before this can be adjusted.',
+      headroomFailed: 'Could not save the setting: {message}',
+      headroomOption: '{percent}%',
+      headroomAria: 'Context headroom {percent}%',
+      headroomSaving: 'Saving…',
+      whereTitle: 'Other configuration lives in Settings > WorkBuddy',
+      whereBody:
+        'Model scope, disabled models, auto check-in and connectivity checks all happen in that panel. This card handles account import and the patches.'
+    };
+
+    /** Interpolate `{name}` placeholders. */
+    function tf(t, key, vars) {
+      const raw = t(key);
+      if (vars === undefined) return raw;
+      return String(raw).replace(/\{(\w+)\}/g, function (match, name) {
+        return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match;
+      });
+    }
+
+    /** Copy used before the locale service is bound (and by the smoke harness). */
+    function fallbackCopy(key) {
+      return zh[key] !== undefined ? zh[key] : key;
+    }
+
+    /**
+     * Services captured by `apply`. Components are registered by identity, so the
+     * translator is reached through this holder; the bundle-page slot supplies
+     * `t` in its props, while the model-menu slot is registered without a
+     * `locale` seat and reads the bound translator here.
+     */
+    const runtime = { locale: null };
+
+    /** The translator for this namespace, bound through the locale service. */
+    function boundCopy() {
+      if (runtime.locale !== null && typeof runtime.locale.bind === 'function') return runtime.locale.bind(NS);
+      return fallbackCopy;
+    }
+
+    /**
+     * The active locale, as the two letters the Host's transform copy uses.
+     * Falls back to Chinese, which is both the bundled primary and the reader.
+     */
+    function activeLang() {
+      try {
+        const snapshot = runtime.locale.getSnapshot();
+        if (snapshot !== null && typeof snapshot.active === 'string' && snapshot.active.indexOf('zh') === 0) return 'zh';
+      } catch (error) {
+        /* a missing runtime or a changed snapshot shape falls back below */
+      }
+      return 'en';
+    }
+
+    /** Pick the copy for one language out of a `{zh, en}` pair the Host sent. */
+    function localized(value, lang) {
+      if (value === null || typeof value !== 'object') return '';
+      const wanted = value[lang];
+      if (typeof wanted === 'string' && wanted !== '') return wanted;
+      const other = lang === 'zh' ? value.en : value.zh;
+      return typeof other === 'string' ? other : '';
+    }
+
+    const styles = {
+      card: {
+        boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '10px',
+        border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-lg, 10px)',
+        background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)',
+        padding: '12px 14px', fontSize: '13px', lineHeight: '20px'
+      },
+      summary: {
+        display: 'inline-flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '6px',
+        color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px'
+      },
+      head: { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '8px' },
+      title: { margin: 0, fontSize: '14px', fontWeight: 500, lineHeight: '22px' },
+      subtitle: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '12px', lineHeight: '18px' },
+      headSpacer: { marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '8px' },
+      sectionTitle: { fontSize: '13px', fontWeight: 500, lineHeight: '20px' },
+      rows: { display: 'flex', flexDirection: 'column' },
+      row: {
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+        gap: '4px 12px', borderTop: '0.5px solid var(--dsw-alias-border-l2)', padding: '6px 0'
+      },
+      // Account and transform rows stack their head and their detail line, so a
+      // long note or effect sentence wraps under the title instead of squeezing it.
+      stackedRow: {
+        display: 'flex', flexDirection: 'column', gap: '2px',
+        borderTop: '0.5px solid var(--dsw-alias-border-l2)', padding: '6px 0'
+      },
+      rowHead: {
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 12px'
+      },
+      rowTitle: { display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 500, minWidth: 0 },
+      facts: {
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px',
+        color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px'
+      },
+      noteFact: {
+        color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px', overflowWrap: 'anywhere'
+      },
+      inlineRow: { display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+      pill: {
+        display: 'inline-flex', alignItems: 'center', gap: '5px', border: '0.5px solid var(--dsw-alias-border-l2)',
+        borderRadius: '999px', padding: '0 8px', fontSize: '11px', lineHeight: '18px', whiteSpace: 'nowrap'
+      },
+      dotOn: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-state-success-primary, #2da44e)' },
+      dotOff: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-label-tertiary)' },
+      stateApplied: { color: 'var(--dsw-alias-state-success-primary, #2da44e)' },
+      stateReady: { color: 'var(--dsw-alias-state-warn-primary, #9a6700)' },
+      stateUnsupported: { color: 'var(--dsw-alias-state-error-primary, #d1242f)' },
+      stateMissing: { color: 'var(--dsw-alias-label-tertiary)' },
+      login: {
+        display: 'flex', flexDirection: 'column', gap: '8px', border: '0.5px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-2)', padding: '10px 12px'
+      },
+      hint: { color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px' },
+      actions: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' },
+      action: {
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '28px',
+        border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-md, 8px)',
+        background: 'var(--dsw-alias-bg-layer-3, transparent)', color: 'var(--dsw-alias-label-primary)',
+        font: 'inherit', fontSize: '12px', cursor: 'pointer', padding: '0 10px', textDecoration: 'none'
+      },
+      primary: {
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '28px',
+        border: '0.5px solid var(--dsw-alias-brand-primary, #1f6feb)', borderRadius: 'var(--dsw-radius-md, 8px)',
+        background: 'var(--dsw-alias-brand-primary, #1f6feb)', color: 'var(--dsw-alias-label-primary-foreground, #fff)',
+        font: 'inherit', fontSize: '12px', cursor: 'pointer', padding: '0 12px'
+      },
+      disabled: { color: 'var(--dsw-alias-label-dimmed)', cursor: 'default' },
+      link: { color: 'var(--dsw-alias-brand-primary, #1f6feb)', overflowWrap: 'anywhere', fontSize: '12px' },
+      note: {
+        display: 'flex', flexDirection: 'column', gap: '2px', border: '0.5px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-2)',
+        padding: '8px 10px', fontSize: '12px', lineHeight: '18px'
+      },
+      noteTitle: { fontWeight: 500, color: 'var(--dsw-alias-label-primary)' },
+      noteBody: { color: 'var(--dsw-alias-label-secondary)' },
+      section: {
+        display: 'flex', flexDirection: 'column', gap: '8px', border: '0.5px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-2)', padding: '10px 12px'
+      },
+      textarea: {
+        boxSizing: 'border-box', width: '100%', minHeight: '96px', resize: 'vertical',
+        border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-md, 8px)',
+        background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)',
+        font: 'inherit', fontSize: '12px', lineHeight: '18px', padding: '6px 8px'
+      },
+      select: {
+        height: '28px', border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-md, 8px)',
+        background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', font: 'inherit',
+        fontSize: '12px', padding: '0 6px'
+      },
+      fileLabel: {
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '28px',
+        border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-md, 8px)',
+        fontSize: '12px', cursor: 'pointer', padding: '0 10px'
+      },
+      ok: { color: 'var(--dsw-alias-state-success-primary, #2da44e)', fontSize: '12px', lineHeight: '18px' },
+      warn: { color: 'var(--dsw-alias-state-warn-primary, #9a6700)', fontSize: '12px', lineHeight: '18px' },
+      error: { color: 'var(--dsw-alias-state-error-primary, #d1242f)', fontSize: '12px', lineHeight: '18px' },
+      problems: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '11px', lineHeight: '16px', overflowWrap: 'anywhere' },
+      segmented: {
+        display: 'inline-flex', alignItems: 'stretch', border: '0.5px solid var(--dsw-alias-border-l3)',
+        borderRadius: '999px', overflow: 'hidden', background: 'var(--dsw-alias-bg-layer-1)'
+      },
+      segment: {
+        height: '26px', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
+        font: 'inherit', fontSize: '12px', cursor: 'pointer', padding: '0 12px'
+      },
+      segmentActive: {
+        height: '26px', border: 'none', background: 'var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-3))',
+        color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: '12px', fontWeight: 500,
+        cursor: 'pointer', padding: '0 12px'
+      },
+      menuRow: {
+        boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        gap: '8px', minWidth: '100%', minHeight: '34px', padding: '0 8px',
+        color: 'var(--dsw-alias-label-primary)', fontSize: '13px', lineHeight: '20px'
+      },
+      menuLabel: { minWidth: 0, whiteSpace: 'nowrap' },
+      menuSegments: {
+        display: 'inline-flex', alignItems: 'stretch', border: '0.5px solid var(--dsw-alias-border-l3)',
+        borderRadius: '999px', overflow: 'hidden', background: 'var(--dsw-alias-bg-layer-1)'
+      },
+      menuSegment: {
+        height: '22px', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
+        font: 'inherit', fontSize: '11px', cursor: 'pointer', padding: '0 8px'
+      },
+      menuSegmentActive: {
+        height: '22px', border: 'none', background: 'var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-3))',
+        color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: '11px', fontWeight: 500,
+        cursor: 'pointer', padding: '0 8px'
+      }
+    };
+
+    /**
+     * Read one JSON status route.
+     *
+     * `degrade` turns a failed or absent document into `phase: 'ready'` with
+     * `data: null`: the provider can be disabled, and its status must never fail
+     * the whole card.
+     *
+     * @param path - route path.
+     * @param degrade - swallow failure into an absent document instead of an error.
+     * @returns the load state plus a reload callback.
+     */
+    function useJson(path, degrade) {
+      const [state, setState] = React.useState({ phase: 'loading', data: null, code: 0, message: '', token: 0 });
+      const reload = React.useCallback(function reload() {
+        setState(function bump(previous) {
+          return { ...previous, phase: 'loading', token: previous.token + 1 };
+        });
+      }, []);
+      React.useEffect(
+        function load() {
+          let cancelled = false;
+          const controller = new AbortController();
+          fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: controller.signal })
+            .then(function (response) {
+              if (!response.ok) {
+                setState(function failed(previous) {
+                  if (degrade) return { ...previous, phase: 'ready', code: response.status, message: '', data: null };
+                  return { ...previous, phase: 'error', code: response.status, message: '', data: null };
+                });
+                return null;
+              }
+              return response.json();
+            })
+            .then(function (data) {
+              if (data === null || cancelled) return;
+              setState(function ready(previous) {
+                return { ...previous, phase: 'ready', data: data, code: 0, message: '' };
+              });
+            })
+            .catch(function (error) {
+              if (cancelled || (error && error.name === 'AbortError')) return;
+              setState(function broken(previous) {
+                const message = String((error && error.message) || error);
+                if (degrade) return { ...previous, phase: 'ready', code: 0, message: message, data: null };
+                return { ...previous, phase: 'error', code: 0, message: message, data: null };
+              });
+            });
+          return function cleanup() {
+            cancelled = true;
+            controller.abort();
+          };
+        },
+        [state.token]
+      );
+      return [state, reload];
+    }
+
+    /**
+     * A mounted flag for async work started by a click rather than a render, so a
+     * late response is dropped instead of setting state on a dead component.
+     */
+    function useAlive() {
+      const alive = React.useRef(true);
+      React.useEffect(function track() {
+        alive.current = true;
+        return function cleanup() {
+          alive.current = false;
+        };
+      }, []);
+      return alive;
+    }
+
+    /**
+     * POST one JSON action and normalize the answer. Both routes answer JSON on
+     * success and `{ error, detail, index? }` on failure, so one parser serves
+     * them; `payload` is kept whole for action-specific fields.
+     *
+     * @returns `{ ok, status, error, detail, index, payload }`; never rejects.
+     */
+    function postJson(path, keyHeader, key, body) {
+      const headers = { 'content-type': 'application/json' };
+      if (keyHeader !== null && key !== undefined) headers[keyHeader] = key;
+      return fetch(path, { method: 'POST', credentials: 'same-origin', headers: headers, body: JSON.stringify(body) })
+        .then(function (response) {
+          return response.text().catch(function () { return ''; }).then(function (text) {
+            let parsed = null;
+            if (text !== '') {
+              try {
+                parsed = JSON.parse(text);
+              } catch (error) {
+                parsed = null;
+              }
+            }
+            const error = parsed !== null && typeof parsed.error === 'string' ? parsed.error : '';
+            const detail = parsed !== null && typeof parsed.detail === 'string' ? parsed.detail : '';
+            const index = parsed !== null && typeof parsed.index === 'number' ? parsed.index : undefined;
+            if (!response.ok) return { ok: false, status: response.status, error: error, detail: detail, index: index };
+            if (parsed === null || typeof parsed !== 'object') {
+              return { ok: false, status: response.status, error: 'invalid-json', detail: '' };
+            }
+            return { ok: parsed.ok !== false, status: response.status, error: error, detail: detail, index: index, payload: parsed };
+          });
+        })
+        .catch(function (error) {
+          return { ok: false, status: 0, error: 'network', detail: String((error && error.message) || error) };
+        });
+    }
+
+    /** POST this kit's action route. */
+    function postKit(key, body) {
+      return postJson(KIT_ACTION_PATH, KIT_KEY_HEADER, key, body);
+    }
+
+    /** POST the provider's control route. */
+    function postProvider(key, body) {
+      return postJson(PROVIDER_CONTROL_PATH, PROVIDER_KEY_HEADER, key, body);
+    }
+
+    /** One readable failure line for a route error. */
+    function failureText(t, result, prefixKey) {
+      const detail = result.detail !== '' ? result.detail : result.error !== '' ? result.error : 'HTTP ' + String(result.status);
+      return tf(t, prefixKey, { message: detail });
+    }
+
+    /** First non-empty string among the candidates. */
+    function firstText(values) {
+      for (let index = 0; index < values.length; index += 1) {
+        const value = values[index];
+        if (typeof value === 'string' && value !== '') return value;
+      }
+      return undefined;
+    }
+
+    /** A plain object (not an array, not null). */
+    function asRecord(value) {
+      return typeof value === 'object' && value !== null && !Array.isArray(value);
+    }
+
+    /**
+     * Flatten every accepted container shape into raw entries, mirroring the Host
+     * importer so the browser counts exactly what the Host will see. Entries are
+     * sent unchanged: the Host normalizes them and owns the token rules.
+     */
+    function flattenEntries(payload) {
+      if (Array.isArray(payload)) return payload;
+      if (!asRecord(payload)) return undefined;
+      if (Array.isArray(payload.accounts)) return payload.accounts;
+      return [payload];
+    }
+
+    /**
+     * The region a raw entry names, by the same domain rule the Host applies.
+     * @returns `cn`, `global`, or undefined when the entry names no known domain.
+     */
+    function regionForEntry(entry) {
+      if (!asRecord(entry)) return undefined;
+      const source = asRecord(entry.credential) ? entry.credential : entry;
+      const auth = asRecord(source.auth_raw) ? source.auth_raw : {};
+      const profile = asRecord(source.profile_raw) ? source.profile_raw : {};
+      const domain = firstText([source.domain, auth.domain, profile.domain]);
+      if (domain === undefined) return undefined;
+      const value = domain.toLowerCase();
+      if (value.indexOf('codebuddy.cn') !== -1 || value.indexOf('copilot.tencent.com') !== -1) return 'cn';
+      if (value.indexOf('workbuddy.ai') !== -1) return 'global';
+      return undefined;
+    }
+
+    /**
+     * Parse pasted or loaded text into raw entries plus a shape verdict.
+     * @returns `{ entries }` or `{ failure, message?, index? }`.
+     */
+    function parseImportText(text) {
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (error) {
+        return { failure: 'json', message: String((error && error.message) || error) };
+      }
+      const entries = flattenEntries(parsed);
+      if (entries === undefined) return { failure: 'shape', index: 1 };
+      for (let index = 0; index < entries.length; index += 1) {
+        if (!asRecord(entries[index])) return { failure: 'shape', index: index + 1 };
+      }
+      if (entries.length === 0) return { failure: 'empty' };
+      return { entries: entries };
+    }
+
+    /** How many entries the textarea holds, for the live counter: 0 empty, -1 broken. */
+    function countEntries(text) {
+      if (text.trim() === '') return 0;
+      try {
+        const entries = flattenEntries(JSON.parse(text));
+        return entries === undefined ? -1 : entries.length;
+      } catch (error) {
+        return -1;
+      }
+    }
+
+    /** The display name of one account row. */
+    function accountName(account) {
+      if (!asRecord(account)) return '';
+      return firstText([account.nickname, account.uid, account.id]) || '';
+    }
+
+    /** A local date for an epoch-millisecond expiry, or undefined. */
+    function expiryText(t, value) {
+      if (typeof value !== 'number' || value <= 0) return undefined;
+      return tf(t, 'accountExpires', { date: new Date(value).toLocaleDateString() });
+    }
+
+    /** Region label for a region id. */
+    function regionLabel(t, id) {
+      if (id === 'global') return t('regionGlobal');
+      if (id === 'cn') return t('regionCn');
+      return tf(t, 'regionOther', { region: String(id === undefined || id === null ? '' : id) });
+    }
+
+    /** Model-scope label for a scope value. */
+    function scopeLabel(t, scope) {
+      if (scope === 'all') return t('scopeAll');
+      if (scope === 'free') return t('scopeFree');
+      return t('scopeUnknown');
+    }
+
+    /** Account-edition label. */
+    function editionLabel(t, edition) {
+      if (edition === 'education') return t('accountEditionEducation');
+      if (edition === 'personal') return t('accountEditionPersonal');
+      return t('accountEditionUnknown');
+    }
+
+    /** The transform with the given id in a status document, when present. */
+    function transformOf(document, id) {
+      if (!asRecord(document) || !asRecord(document.provider) || !Array.isArray(document.provider.transforms)) return undefined;
+      return document.provider.transforms.filter(function find(entry) {
+        return asRecord(entry) && entry.id === id;
+      })[0];
+    }
+
+    /** Colour for a transform state. */
+    function stateStyle(state) {
+      if (state === 'applied') return styles.stateApplied;
+      if (state === 'ready') return styles.stateReady;
+      if (state === 'unsupported') return styles.stateUnsupported;
+      return styles.stateMissing;
+    }
+
+    /** Localized label for a transform state. */
+    function stateLabel(t, state) {
+      if (state === 'applied') return t('patchApplied');
+      if (state === 'ready') return t('patchReady');
+      if (state === 'unsupported') return t('patchUnsupported');
+      return t('patchMissing');
+    }
+
+    /** The offending anchor labels of an `unsupported` transform. */
+    function anchorText(t, problems) {
+      if (!Array.isArray(problems)) return '';
+      return problems
+        .filter(function keep(problem) {
+          return asRecord(problem) && typeof problem.label === 'string';
+        })
+        .map(function each(problem) {
+          return tf(t, 'anchor', { label: problem.label, count: problem.count });
+        })
+        .join('、');
+    }
+
+    /** One readable line for a reload report, or null when none has run. */
+    function reloadText(t, reload) {
+      if (!asRecord(reload) || reload.at === null || reload.at === undefined) return null;
+      const state = reload.ok === true ? t('reloadOk') : t('reloadFailed');
+      let line = tf(t, 'reloadLine', { at: String(reload.at), state: state });
+      if (reload.ok === true && typeof reload.application === 'string' && reload.application !== '') {
+        line = line + ' · ' + tf(t, 'reloadDetail', { entry: String(reload.entryId || ''), application: reload.application });
+      } else if (reload.ok !== true && typeof reload.detail === 'string' && reload.detail !== '') {
+        line = line + ' · ' + reload.detail;
+      }
+      return line;
+    }
+
+    /** `workbuddy-accounts-<timestamp>.json` without filesystem-hostile characters. */
+    function exportName() {
+      return 'workbuddy-accounts-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+    }
+
+    /**
+     * Hand a JSON document to the browser's download machinery.
+     *
+     * The anchor is never attached to the document: a detached click is enough in
+     * every current browser, and this file must not write to `document.body`. The
+     * object URL is released on a short delay because the download reads it
+     * asynchronously; that timer only frees the URL, captures no component state,
+     * and therefore leaves nothing for an unmount to update or leak.
+     */
+    function downloadJson(records, name) {
+      const blob = new Blob([JSON.stringify(records, null, 2) + '\n'], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = name;
+      anchor.rel = 'noopener';
+      anchor.click();
+      setTimeout(function release() {
+        try {
+          URL.revokeObjectURL(url);
+        } catch (error) {
+          /* the document may already be gone */
+        }
+      }, 1000);
+    }
+
+    /** The one-line summary the bundle page shows for `view === 'summary'`. */
+    function SummaryLine(props) {
+      const t = typeof props.t === 'function' ? props.t : boundCopy();
+      const state = props.state;
+      if (state.phase === 'loading') return h('span', { style: styles.summary }, t('summaryLoading'));
+      if (state.phase !== 'ready' || !asRecord(state.data)) {
+        return h('span', { style: styles.summary }, t('summaryUnavailable'));
+      }
+      const data = state.data;
+      const version = asRecord(data.kit) && typeof data.kit.version === 'string' ? data.kit.version : '?';
+      const accounts = Array.isArray(data.accounts)
+        ? data.accounts.reduce(function count(total, region) {
+            return total + (asRecord(region) && Array.isArray(region.accounts) ? region.accounts.length : 0);
+          }, 0)
+        : 0;
+      const transforms = asRecord(data.provider) && Array.isArray(data.provider.transforms) ? data.provider.transforms : [];
+      const applied = transforms.filter(function isApplied(entry) {
+        return asRecord(entry) && entry.state === 'applied';
+      }).length;
+      return h('span', { style: styles.summary, 'data-workbuddy-kit-summary': true },
+        tf(t, 'summaryLine', { version: version, accounts: accounts, applied: applied, total: transforms.length }));
+    }
+
+    /**
+     * Provider state: overall sign-in, per-region account count and model scope.
+     * Reads the provider's own status document, which may simply be absent.
+     */
+    function ProviderSection(props) {
+      const t = props.t;
+      const status = props.status;
+      const provider = props.provider;
+      const compat = asRecord(props.compat) ? props.compat : null;
+      const title = h('div', { style: styles.head },
+        h('span', { style: styles.sectionTitle }, t('providerTitle')),
+        provider === null ? null
+          : h('span', { style: styles.pill },
+              h('span', { style: provider.status === 'signed-in' ? styles.dotOn : styles.dotOff, 'aria-hidden': true }),
+              provider.status === 'signed-in' ? t('signedIn') : t('signedOut')));
+
+      // A declared-range mismatch is the reason the rows vanish: the loader skips
+      // every row the bundle contributes, so the provider's own routes answer 404
+      // and this card would otherwise only report "unreachable" and stop there.
+      // It is therefore rendered in every branch, including the absent-provider
+      // one — that is exactly where the real failure lands.
+      const mismatch = compat !== null && compat.satisfied === false
+        ? h('div', { key: 'compat', style: styles.note },
+            h('p', { style: styles.error, role: 'status' },
+              tf(t, 'compatMismatch', {
+                runtime: typeof compat.runtime === 'string' && compat.runtime !== '' ? compat.runtime : '?',
+                version: typeof props.version === 'string' && props.version !== '' ? props.version : '?',
+                engines: typeof compat.engines === 'string' && compat.engines !== '' ? compat.engines : '?'
+              })),
+            h('span', { style: styles.hint }, t('compatExemptHint')))
+        : null;
+
+      if (status.phase === 'loading') {
+        return h('div', { key: 'provider', style: styles.section }, mismatch, title,
+          h('span', { style: styles.hint }, t('providerLoading')));
+      }
+      if (provider === null) {
+        const detail = status.code > 0
+          ? tf(t, 'failed', { status: status.code })
+          : status.message !== '' ? tf(t, 'network', { message: status.message }) : '';
+        return h('div', { key: 'provider', style: styles.section }, mismatch, title,
+          h('span', { style: styles.warn }, t('providerUnavailable')),
+          detail === '' ? null : h('span', { style: styles.problems }, detail));
+      }
+
+      const regions = Array.isArray(provider.regions) ? provider.regions : [];
+      const scope = typeof provider.scope === 'string' ? provider.scope : undefined;
+      const rows = regions.map(function each(region, index) {
+        const id = asRecord(region) && typeof region.region === 'string' ? region.region : String(index);
+        const signedIn = asRecord(region) && region.signedIn === true;
+        const count = asRecord(region) && Array.isArray(region.accounts) ? region.accounts.length : 0;
+        const regionScope = asRecord(region) && typeof region.scope === 'string' ? region.scope : scope;
+        const checkinOn = asRecord(region) && asRecord(region.checkin) && region.checkin.enabled === true;
+        const facts = [signedIn ? tf(t, 'accountsCount', { count: count }) : null, scopeLabel(t, regionScope),
+          t('checkin') + ' ' + (checkinOn ? t('on') : t('off'))].filter(function keep(value) { return value !== null; });
+        return h('div', { key: 'region-' + id, style: styles.row },
+          h('span', { style: styles.rowTitle }, regionLabel(t, id)),
+          h('span', { style: styles.inlineRow },
+            h('span', { style: styles.pill },
+              h('span', { style: signedIn ? styles.dotOn : styles.dotOff, 'aria-hidden': true }),
+              signedIn ? t('signedIn') : t('signedOut')),
+            h('span', { style: styles.facts }, facts.join(' · '))));
+      });
+      return h('div', { key: 'provider', style: styles.section, 'data-workbuddy-kit-provider': true },
+        mismatch, title, regions.length === 0 ? null : h('div', { style: styles.rows }, rows));
+    }
+
+    /**
+     * Sign-in controls: start a login, surface the authorization URL, poll until
+     * the Host reports completion. Ported from the original card unchanged — the
+     * headless-host reason still applies.
+     */
+    function LoginBlock(props) {
+      const t = props.t;
+      const key = props.controlKey;
+      const regions = props.regions;
+      const changed = props.onChanged;
+      const [pending, setPending] = React.useState(null);
+      const [failure, setFailure] = React.useState(null);
+      const [copied, setCopied] = React.useState(false);
+      const alive = useAlive();
+
+      React.useEffect(
+        function poll() {
+          if (pending === null || key === undefined) return undefined;
+          let cancelled = false;
+          const timer = setInterval(function tick() {
+            postProvider(key, { action: 'loginPoll', region: pending.region }).then(function (result) {
+              if (cancelled || !alive.current) return;
+              if (!result.ok) {
+                setFailure(result.detail !== '' ? result.detail : result.error);
+                setPending(null);
+                return;
+              }
+              // `pending: true` means the upstream has not answered yet; keep polling.
+              if (result.payload !== undefined && result.payload.pending === true) return;
+              setPending(null);
+              setFailure(null);
+              changed();
+            });
+          }, LOGIN_POLL_MS);
+          return function stop() {
+            cancelled = true;
+            clearInterval(timer);
+          };
+        },
+        [pending, key, changed]
+      );
+
+      const start = function start(region) {
+        if (key === undefined) return;
+        setFailure(null);
+        setCopied(false);
+        // Open the blank tab while the click is still the trusted gesture; a tab
+        // opened after an await would be blocked by every popup blocker.
+        let opened = null;
+        try {
+          opened = window.open('about:blank', '_blank');
+        } catch (error) {
+          opened = null;
+        }
+        postProvider(key, { action: 'loginStart', region: region }).then(function (result) {
+          if (!alive.current) return;
+          const authUrl = result.ok && result.payload !== undefined && typeof result.payload.authUrl === 'string' && result.payload.authUrl !== ''
+            ? result.payload.authUrl : undefined;
+          if (authUrl === undefined) {
+            if (opened !== null) {
+              try {
+                opened.close();
+              } catch (error) {
+                /* the blank tab is already gone */
+              }
+            }
+            setFailure(result.detail !== '' ? result.detail : result.error !== '' ? result.error : 'HTTP ' + String(result.status));
+            return;
+          }
+          if (opened !== null) {
+            try {
+              opened.location.replace(authUrl);
+            } catch (error) {
+              /* a blocked or closed tab falls back to the link below */
+            }
+          }
+          setPending({ region: region, url: authUrl });
+        });
+      };
+
+      const copy = function copy(url) {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') return;
+        navigator.clipboard.writeText(url).then(
+          function done() { if (alive.current) setCopied(true); },
+          function failed() { if (alive.current) setCopied(false); }
+        );
+      };
+
+      const buttons = regions.map(function each(region) {
+        const id = String((region && region.region) || '');
+        return h('button', {
+          key: 'login-' + id, type: 'button', style: styles.primary,
+          disabled: key === undefined || pending !== null,
+          onClick: function onClick() { start(id); }
+        }, id === 'cn' ? t('loginCn') : t('loginGlobal'));
+      });
+
+      const body = [
+        h('span', { key: 'login-title', style: styles.sectionTitle }, t('loginTitle')),
+        h('span', { key: 'login-hint', style: styles.hint }, t('loginHint'))
+      ];
+      if (pending === null) {
+        body.push(h('div', { key: 'login-actions', style: styles.actions }, buttons));
+      } else {
+        body.push(h('span', { key: 'login-waiting', style: styles.hint }, t('loginWaiting')));
+        body.push(h('span', { key: 'login-popup', style: styles.hint }, t('loginPopupBlocked')));
+        body.push(h('a', { key: 'login-link', href: pending.url, target: '_blank', rel: 'noopener noreferrer', style: styles.link }, pending.url));
+        body.push(h('div', { key: 'login-actions', style: styles.actions },
+          h('button', { type: 'button', style: styles.action, onClick: function onClick() { copy(pending.url); } },
+            copied ? t('loginCopied') : t('loginCopy')),
+          h('button', { type: 'button', style: styles.action, onClick: function onClick() { setPending(null); } },
+            t('loginCancel'))));
+      }
+      if (failure !== null) {
+        body.push(h('p', { key: 'login-error', style: styles.error, role: 'status' }, tf(t, 'loginFailed', { message: failure })));
+      }
+      return h('div', { key: 'login', style: styles.login }, body);
+    }
+
+    /**
+     * Accounts: what the kit's own store holds, with switch/remove driven through
+     * the provider's control route.
+     *
+     * The list comes from the kit status document rather than the provider's: it
+     * carries `expiresAtMs` and the per-account `note` the provider's document
+     * drops, and it still renders when the provider itself is disabled. Both read
+     * the same two files, so they agree once a reload settles.
+     */
+    function AccountsBlock(props) {
+      const t = props.t;
+      const regions = props.regions;
+      const controlKey = props.providerKey;
+      const changed = props.onChanged;
+      const [busy, setBusy] = React.useState(null);
+      const [failure, setFailure] = React.useState(null);
+      const alive = useAlive();
+
+      const act = function act(body, id) {
+        if (controlKey === undefined || busy !== null) return;
+        setBusy(id);
+        setFailure(null);
+        postProvider(controlKey, body).then(function done(result) {
+          if (!alive.current) return;
+          setBusy(null);
+          if (!result.ok) {
+            setFailure(result.detail !== '' ? result.detail : result.error !== '' ? result.error : 'HTTP ' + String(result.status));
+            return;
+          }
+          changed();
+        });
+      };
+
+      const rows = [];
+      const regionErrors = [];
+      regions.forEach(function eachRegion(region) {
+        if (!asRecord(region)) return;
+        const regionId = String(region.region || '');
+        if (typeof region.error === 'string' && region.error !== '') {
+          regionErrors.push(h('p', { key: 'region-error-' + regionId, style: styles.error, role: 'status' },
+            tf(t, 'accountsError', { detail: region.error })));
+        }
+        const list = Array.isArray(region.accounts) ? region.accounts : [];
+        list.forEach(function eachAccount(account, index) {
+          if (!asRecord(account)) return;
+          const accountId = String(account.id || '');
+          const selected = account.selected === true;
+          const name = accountName(account);
+          const facts = [regionLabel(t, regionId), editionLabel(t, account.edition)];
+          const expiry = expiryText(t, account.expiresAtMs);
+          if (expiry !== undefined) facts.push(expiry);
+          const actions = [];
+          if (!selected) {
+            actions.push(h('button', {
+              key: 'use', type: 'button',
+              style: controlKey === undefined ? { ...styles.action, ...styles.disabled } : styles.action,
+              disabled: controlKey === undefined || busy !== null,
+              onClick: function onClick() { act({ action: 'selectAccount', region: regionId, accountId: accountId }, accountId); }
+            }, t('accountUse')));
+          }
+          actions.push(h('button', {
+            key: 'remove', type: 'button',
+            style: controlKey === undefined ? { ...styles.action, ...styles.disabled } : styles.action,
+            disabled: controlKey === undefined || busy !== null,
+            onClick: function onClick() {
+              if (!window.confirm(tf(t, 'accountConfirmRemove', { name: name }))) return;
+              act({ action: 'removeAccount', region: regionId, accountId: accountId }, accountId);
+            }
+          }, t('accountRemove')));
+          rows.push(h('div', { key: 'account-' + regionId + '/' + accountId + '/' + index, style: styles.stackedRow },
+            h('div', { style: styles.rowHead },
+              h('span', { style: styles.rowTitle }, name + (selected ? ' · ' + t('accountCurrent') : '')),
+              h('span', { style: styles.inlineRow },
+                h('span', { style: styles.facts }, facts.join(' · ')),
+                h('span', { style: styles.actions }, actions))),
+            typeof account.note === 'string' && account.note !== ''
+              ? h('span', { style: styles.noteFact }, account.note) : null));
+        });
+      });
+
+      const body = [h('span', { key: 'title', style: styles.sectionTitle }, t('accountsTitle'))];
+      if (rows.length === 0) {
+        body.push(h('span', { key: 'empty', style: styles.hint }, t('accountsEmpty')));
+      } else {
+        body.push(h('div', { key: 'rows', style: styles.rows }, rows));
+        body.push(h('span', { key: 'hint', style: styles.hint }, t('accountsHint')));
+      }
+      if (controlKey === undefined) body.push(h('span', { key: 'manual', style: styles.warn }, t('accountManual')));
+      regionErrors.forEach(function push(node) { body.push(node); });
+      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, tf(t, 'patchFailed', { message: failure })));
+      return h('div', { key: 'accounts', style: styles.section, 'data-workbuddy-kit-accounts': true }, body);
+    }
+
+    /**
+     * Turn one failed import response into a sentence. The Host is the authority
+     * on why an entry is bad, so its `detail` leads; the batch offset maps its
+     * request-local `index` back to the pasted list.
+     */
+    function importErrorText(t, result, offset) {
+      const detail = result.detail !== '' ? result.detail : result.error !== '' ? result.error : 'HTTP ' + String(result.status);
+      let message = detail;
+      if (typeof result.index === 'number' && result.index >= 0) {
+        message = message + ' · ' + tf(t, 'importPosition', { position: offset + result.index + 1 });
+      }
+      if (result.error === 'unknown-region') message = message + ' ' + t('importUnknownRegionHint');
+      if (result.error === 'missing-token') message = message + ' ' + t('importTokenHint');
+      if (result.error === 'control-key-required') message = message + ' ' + t('importKeyStale');
+      return message;
+    }
+
+    /**
+     * Import block: paste or pick login JSON, validate its shape in the browser,
+     * then hand raw entries to the Host in batches.
+     *
+     * The browser parses the document only to count and shape-check it and to cut
+     * it into batches; each entry is sent exactly as pasted because the Host's
+     * normalizer is the one authority over token fields and regions.
+     */
+    function ImportBlock(props) {
+      const t = props.t;
+      const key = props.kitKey;
+      const changed = props.onChanged;
+      const [text, setText] = React.useState('');
+      const [region, setRegion] = React.useState('auto');
+      const [busy, setBusy] = React.useState(false);
+      const [progress, setProgress] = React.useState(null);
+      const [failure, setFailure] = React.useState(null);
+      const [done, setDone] = React.useState(null);
+      const alive = useAlive();
+      const detected = React.useMemo(function count() { return countEntries(text); }, [text]);
+
+      const submit = function submit() {
+        if (key === undefined || busy) return;
+        setFailure(null);
+        setDone(null);
+        setProgress(null);
+        const parsed = parseImportText(text);
+        if (parsed.failure !== undefined) {
+          if (parsed.failure === 'json') setFailure(tf(t, 'importBroken', { message: parsed.message }));
+          else if (parsed.failure === 'shape') setFailure(tf(t, 'importShape', { index: parsed.index }));
+          else setFailure(t('importEmpty'));
+          return;
+        }
+        const entries = parsed.entries;
+        // Automatic detection must be settled up front: a batch failing half-way
+        // would leave the accounts written by earlier batches behind, so an entry
+        // the Host cannot place is refused before the first request.
+        if (region === 'auto') {
+          const undecided = [];
+          entries.forEach(function each(entry, index) {
+            if (regionForEntry(entry) === undefined) undecided.push(index + 1);
+          });
+          if (undecided.length > 0) {
+            setFailure(tf(t, 'importNoRegion', {
+              indexes: undecided.slice(0, 5).map(function hash(value) { return '#' + String(value); }).join('、'),
+              count: undecided.length
+            }));
+            return;
+          }
+        }
+        const totalBatches = Math.ceil(entries.length / IMPORT_BATCH);
+        setBusy(true);
+        setProgress({ batch: 1, total: totalBatches });
+        let chain = Promise.resolve();
+        let addedCount = 0;
+        let updatedCount = 0;
+        let reload = null;
+        for (let offset = 0; offset < entries.length; offset += IMPORT_BATCH) {
+          const batchIndex = Math.floor(offset / IMPORT_BATCH) + 1;
+          const batch = entries.slice(offset, offset + IMPORT_BATCH);
+          chain = chain.then(function run() {
+            if (!alive.current) return undefined;
+            setProgress({ batch: batchIndex, total: totalBatches });
+            const body = { action: 'import', entries: batch };
+            // `auto` sends no region: the Host groups the batch by each entry's own
+            // domain. A manual choice forces every entry of the batch.
+            if (region !== 'auto') body.region = region;
+            return postKit(key, body).then(function imported(result) {
+              if (!result.ok) {
+                const error = new Error(importErrorText(t, result, offset));
+                error.imported = addedCount + updatedCount;
+                throw error;
+              }
+              const payload = result.payload;
+              const results = payload !== undefined && Array.isArray(payload.results) ? payload.results : [];
+              results.forEach(function eachRegion(entry) {
+                if (!asRecord(entry)) return;
+                if (Array.isArray(entry.added)) addedCount += entry.added.length;
+                if (Array.isArray(entry.updated)) updatedCount += entry.updated.length;
+              });
+              if (payload !== undefined && payload.reload !== undefined) reload = payload.reload;
+            });
+          });
+        }
+        chain.then(
+          function finished() {
+            if (!alive.current) return;
+            setBusy(false);
+            setProgress(null);
+            setDone({ added: addedCount, updated: updatedCount, reload: reload });
+            setText('');
+            changed();
+          },
+          function failed(error) {
+            if (!alive.current) return;
+            setBusy(false);
+            setProgress(null);
+            setFailure(tf(t, 'importPartial', {
+              count: (error && error.imported) || 0,
+              message: String((error && error.message) || error)
+            }));
+            // An earlier batch may already have written accounts, so refresh the list.
+            changed();
+          }
+        );
+      };
+
+      const pick = function pick(event) {
+        const file = event.target.files !== null && event.target.files.length > 0 ? event.target.files[0] : undefined;
+        if (file === undefined) return;
+        file.text().then(function loaded(content) {
+          if (!alive.current) return;
+          setText(content);
+          setFailure(null);
+          setDone(null);
+        });
+        // Reset so picking the same file twice still fires a change event.
+        event.target.value = '';
+      };
+
+      const body = [
+        h('span', { key: 'title', style: styles.sectionTitle }, t('importTitle')),
+        h('span', { key: 'hint', style: styles.hint }, t('importHint')),
+        h('textarea', {
+          key: 'text', style: styles.textarea, value: text, placeholder: t('importPlaceholder'), spellCheck: false,
+          onChange: function onChange(event) { setText(event.target.value); }
+        })
+      ];
+      if (detected > 0) body.push(h('span', { key: 'count', style: styles.facts }, tf(t, 'importCount', { count: detected })));
+      body.push(h('div', { key: 'actions', style: styles.actions },
+        h('label', { style: styles.fileLabel }, t('importPick'),
+          h('input', { type: 'file', accept: 'application/json,.json', style: { display: 'none' }, onChange: pick })),
+        h('select', { style: styles.select, value: region, onChange: function onChange(event) { setRegion(event.target.value); } },
+          h('option', { value: 'auto' }, t('importRegionAuto')),
+          h('option', { value: 'cn' }, t('regionCn')),
+          h('option', { value: 'global' }, t('regionGlobal'))),
+        h('button', {
+          type: 'button', style: styles.primary, disabled: key === undefined || busy || text.trim() === '', onClick: submit
+        }, busy ? t('importRunning') : t('importSubmit'))));
+      if (progress !== null) {
+        body.push(h('span', { key: 'batch', style: styles.facts }, tf(t, 'importBatch', { index: progress.batch, total: progress.total })));
+      }
+      if (done !== null) {
+        body.push(h('p', { key: 'done', style: styles.ok, role: 'status' },
+          tf(t, 'importDone', { added: done.added, updated: done.updated })));
+        // Why this warning matters: after writing the files the provider still
+        // caches the previous account list in memory and persists it on its next
+        // refresh, so without the reload the fresh accounts can be overwritten by
+        // the stale list — which looks exactly like a broken import.
+        const reloadNote = done.reload === null || done.reload === undefined
+          ? tf(t, 'importReloadStale', { detail: '' })
+          : done.reload.ok === true
+            ? t('importReloadOk')
+            : tf(t, 'importReloadStale', { detail: String(done.reload.detail || '') });
+        body.push(h('p', {
+          key: 'reload', role: 'status',
+          style: done.reload !== null && done.reload !== undefined && done.reload.ok === true ? styles.ok : styles.warn
+        }, reloadNote));
+      }
+      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
+      return h('div', { key: 'import', style: styles.section, 'data-workbuddy-kit-import': true }, body);
+    }
+
+    /** Export: fetch the token-bearing account array and hand it to the browser. */
+    function ExportBlock(props) {
+      const t = props.t;
+      const key = props.kitKey;
+      const [busy, setBusy] = React.useState(false);
+      const [failure, setFailure] = React.useState(null);
+      const [done, setDone] = React.useState(null);
+      const alive = useAlive();
+
+      const run = function run() {
+        if (key === undefined || busy) return;
+        setBusy(true);
+        setFailure(null);
+        setDone(null);
+        postKit(key, { action: 'export' }).then(function finished(result) {
+          if (!alive.current) return;
+          setBusy(false);
+          if (!result.ok) {
+            setFailure(failureText(t, result, 'exportFailed'));
+            return;
+          }
+          const payload = result.payload;
+          const records = payload !== undefined && Array.isArray(payload.accounts) ? payload.accounts : [];
+          if (records.length === 0) {
+            setDone(t('exportEmpty'));
+            return;
+          }
+          downloadJson(records, exportName());
+          setDone(tf(t, 'exportDone', { count: records.length }));
+        });
+      };
+
+      const body = [
+        h('span', { key: 'title', style: styles.sectionTitle }, t('exportTitle')),
+        h('span', { key: 'hint', style: styles.warn }, t('exportHint')),
+        h('div', { key: 'actions', style: styles.actions },
+          h('button', { type: 'button', style: styles.action, disabled: key === undefined || busy, onClick: run },
+            busy ? t('exportRunning') : t('exportSubmit')))
+      ];
+      if (done !== null) body.push(h('p', { key: 'done', style: styles.ok, role: 'status' }, done));
+      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
+      return h('div', { key: 'export', style: styles.section, 'data-workbuddy-kit-export': true }, body);
+    }
+
+    /**
+     * Compatibility patches: one row per transform, the three engine actions, and
+     * the outcome of the last reload.
+     */
+    function PatchesBlock(props) {
+      const t = props.t;
+      const data = props.data;
+      const key = props.kitKey;
+      const changed = props.onChanged;
+      const [busy, setBusy] = React.useState(null);
+      const [failure, setFailure] = React.useState(null);
+      const [warning, setWarning] = React.useState(null);
+      const [note, setNote] = React.useState(null);
+      const alive = useAlive();
+      const lang = activeLang();
+      const provider = asRecord(data.provider) ? data.provider : {};
+      const transforms = Array.isArray(provider.transforms) ? provider.transforms : [];
+
+      const run = function run(action) {
+        if (key === undefined || busy !== null) return;
+        if (action === 'restore' && !window.confirm(t('patchRestoreConfirm'))) return;
+        setBusy(action);
+        setFailure(null);
+        setWarning(null);
+        setNote(null);
+        postKit(key, { action: action }).then(function finished(result) {
+          if (!alive.current) return;
+          setBusy(null);
+          if (!result.ok) {
+            setFailure(failureText(t, result, 'patchFailed'));
+            changed();
+            return;
+          }
+          const payload = result.payload;
+          if (action === 'patch') {
+            const applied = payload !== undefined && Array.isArray(payload.applied) ? payload.applied : [];
+            const report = payload !== undefined && asRecord(payload.report) ? payload.report : {};
+            const reportTransforms = Array.isArray(report.transforms) ? report.transforms : transforms;
+            const names = applied.map(function name(id) {
+              const entry = reportTransforms.filter(function find(candidate) {
+                return asRecord(candidate) && candidate.id === id;
+              })[0];
+              return entry === undefined ? String(id) : localized(entry.title, lang) || String(id);
+            });
+            if (applied.length === 0) setNote(t('patchNothing'));
+            else setNote(tf(t, 'patchAppliedDone', { ids: names.join('、') }));
+            const skipped = payload !== undefined && Array.isArray(payload.skipped) ? payload.skipped : [];
+            const labels = skipped.map(function each(entry) {
+              return asRecord(entry) ? anchorText(t, entry.problems) : '';
+            }).filter(function nonEmpty(value) { return value !== ''; });
+            if (labels.length > 0) setWarning(tf(t, 'patchUnsupportedHint', { anchors: labels.join('；') }));
+          } else if (action === 'restore') {
+            const restored = payload !== undefined && typeof payload.restored === 'string' ? payload.restored : '';
+            setNote(tf(t, 'patchRestored', { file: restored.split('/').pop() || restored }));
+          }
+          changed();
+        });
+      };
+
+      const rows = transforms.map(function each(transform, index) {
+        if (!asRecord(transform)) return null;
+        const id = typeof transform.id === 'string' ? transform.id : 'transform-' + String(index);
+        const state = typeof transform.state === 'string' ? transform.state : 'missing';
+        const problems = anchorText(t, transform.problems);
+        return h('div', { key: 'transform-' + id, style: styles.stackedRow },
+          h('div', { style: styles.rowHead },
+            h('span', { style: styles.rowTitle },
+              h('span', null, localized(transform.title, lang) || id),
+              h('span', { style: [styles.pill, stateStyle(state)] }, stateLabel(t, state))),
+            null),
+          h('span', { style: styles.facts }, localized(transform.effect, lang)),
+          state === 'unsupported' && problems !== ''
+            ? h('span', { style: styles.problems }, tf(t, 'patchUnsupportedHint', { anchors: problems })) : null);
+      });
+
+      const body = [
+        h('span', { key: 'title', style: styles.sectionTitle }, t('patchTitle')),
+        h('span', { key: 'hint', style: styles.hint }, t('patchHint'))
+      ];
+      if (provider.found === false) {
+        body.push(h('span', { key: 'no-provider', style: styles.error }, t('patchNoProvider')));
+      } else {
+        body.push(h('div', { key: 'rows', style: styles.rows }, rows));
+        body.push(h('div', { key: 'actions', style: styles.actions },
+          h('button', { type: 'button', style: styles.primary, disabled: key === undefined || busy !== null, onClick: function onClick() { run('patch'); } },
+            busy === 'patch' ? t('patchBusy') : t('patchApply')),
+          h('button', { type: 'button', style: styles.action, disabled: key === undefined || busy !== null, onClick: function onClick() { run('restore'); } },
+            busy === 'restore' ? t('patchBusy') : t('patchRestore')),
+          h('button', { type: 'button', style: styles.action, disabled: key === undefined || busy !== null, onClick: function onClick() { run('reload'); } },
+            busy === 'reload' ? t('patchBusy') : t('patchReload'))));
+        body.push(h('span', { key: 'backups', style: styles.facts },
+          tf(t, 'patchBackups', { count: typeof provider.backups === 'number' ? provider.backups : 0 })));
+      }
+      const reloadLine = reloadText(t, data.reload);
+      body.push(h('div', { key: 'reload', style: styles.note },
+        h('span', { style: styles.noteTitle }, t('reloadTitle')),
+        h('span', { style: styles.noteBody }, reloadLine === null ? t('reloadNever') : reloadLine)));
+      if (note !== null) body.push(h('p', { key: 'note', style: styles.ok, role: 'status' }, note));
+      if (warning !== null) body.push(h('p', { key: 'warning', style: styles.warn, role: 'status' }, warning));
+      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
+      return h('div', { key: 'patches', style: styles.section, 'data-workbuddy-kit-patches': true }, body);
+    }
+
+    /**
+     * Context-window headroom: a three-way control over the provider's own
+     * `setContextWindowHeadroom` action.
+     */
+    function HeadroomBlock(props) {
+      const t = props.t;
+      const applied = props.applied === true;
+      const providerKey = props.providerKey;
+      const current = HEADROOM_TIERS.indexOf(props.tier) === -1 ? '0' : props.tier;
+      const [busy, setBusy] = React.useState(false);
+      const [failure, setFailure] = React.useState(null);
+      const alive = useAlive();
+      const disabled = !applied || providerKey === undefined;
+
+      const choose = function choose(tier) {
+        if (disabled || busy || tier === current) return;
+        setBusy(true);
+        setFailure(null);
+        postProvider(providerKey, { action: 'setContextWindowHeadroom', tier: tier }).then(function finished(result) {
+          if (!alive.current) return;
+          setBusy(false);
+          if (!result.ok) {
+            setFailure(failureText(t, result, 'headroomFailed'));
+            return;
+          }
+          // The tier lives in the provider's config, so re-read the provider
+          // status instead of pretending the write succeeded.
+          props.onChanged();
+        });
+      };
+
+      const body = [
+        h('div', { key: 'head', style: styles.head },
+          h('span', { style: styles.sectionTitle }, t('headroomTitle')),
+          busy ? h('span', { style: styles.facts }, t('headroomSaving')) : null),
+        h('span', { key: 'hint', style: styles.hint }, t('headroomHint')),
+        h('div', { key: 'control', style: styles.actions, role: 'group', 'aria-label': t('headroomTitle') },
+          h('span', { style: styles.segmented },
+            HEADROOM_TIERS.map(function each(tier) {
+              const active = tier === current;
+              return h('button', {
+                key: 'tier-' + tier, type: 'button',
+                style: disabled ? { ...styles.segment, ...styles.disabled } : active ? styles.segmentActive : styles.segment,
+                'aria-pressed': active,
+                'aria-label': tf(t, 'headroomAria', { percent: tier }),
+                disabled: disabled || busy,
+                onClick: function onClick() { choose(tier); }
+              }, tf(t, 'headroomOption', { percent: tier }));
+            })))
+      ];
+      if (!applied) body.push(h('span', { key: 'disabled', style: styles.warn }, t('headroomDisabled')));
+      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
+      return h('div', { key: 'headroom', style: styles.section, 'data-workbuddy-kit-headroom': true }, body);
+    }
+
+    /** The bundle-page configuration card. */
+    function BundleConfigCard(props) {
+      const t = typeof props.t === 'function' ? props.t : boundCopy();
+      const kit = useJson(KIT_STATUS_PATH, false);
+      const provider = useJson(PROVIDER_STATUS_PATH, true);
+      const kitState = kit[0];
+      const reloadKit = kit[1];
+      const providerState = provider[0];
+      const reloadProvider = provider[1];
+
+      // One refresh callback for every child: an import or a patch changes both
+      // documents at once, so a status reload always re-reads both.
+      const reloadAll = React.useCallback(function reloadAll() {
+        reloadKit();
+        reloadProvider();
+      }, [reloadKit, reloadProvider]);
+
+      if (props.view === 'summary') return h(SummaryLine, { t: t, state: kitState });
+
+      const data = kitState.phase === 'ready' && asRecord(kitState.data) ? kitState.data : null;
+      const providerData = providerState.phase === 'ready' && asRecord(providerState.data) ? providerState.data : null;
+      const kitInfo = data !== null && asRecord(data.kit) ? data.kit : {};
+      const providerInfo = data !== null && asRecord(data.provider) ? data.provider : {};
+      const kitVersion = typeof kitInfo.version === 'string' ? kitInfo.version : '?';
+      const providerVersion = typeof providerInfo.version === 'string' ? providerInfo.version : null;
+      const kitKey = data !== null && typeof data.key === 'string' ? data.key : undefined;
+      const providerKey = providerData !== null && typeof providerData.controlKey === 'string' ? providerData.controlKey : undefined;
+      const regions = data !== null && Array.isArray(data.accounts) ? data.accounts : [];
+      const providerRegions = providerData !== null && Array.isArray(providerData.regions) ? providerData.regions : [];
+      const unsigned = providerRegions.filter(function unsignedRegion(region) {
+        return asRecord(region) && region.signedIn !== true;
+      });
+      const headroom = data !== null ? transformOf(data, HEADROOM_TRANSFORM) : undefined;
+      const headroomApplied = headroom !== undefined && headroom.state === 'applied';
+      const headroomTier = providerData !== null && typeof providerData.contextWindowHeadroom === 'string'
+        ? providerData.contextWindowHeadroom : '0';
+
+      const children = [
+        h('div', { key: 'head', style: styles.head },
+          h('h3', { key: 'title', style: styles.title }, t('title')),
+          h('span', { key: 'subtitle', style: styles.subtitle }, t('subtitle')),
+          h('span', { key: 'versions', style: { ...styles.subtitle, ...styles.inlineRow } },
+            h('span', null, tf(t, 'kitVersion', { version: kitVersion }) + ' · '),
+            h('span', null, providerVersion !== null ? tf(t, 'providerVersion', { version: providerVersion }) : t('providerMissing'))),
+          h('span', { key: 'refresh', style: styles.headSpacer },
+            h('button', { type: 'button', style: styles.action, disabled: kitState.phase === 'loading', onClick: reloadAll },
+              t('refresh'))))
+      ];
+
+      if (kitState.phase === 'loading') {
+        children.push(h('div', { key: 'loading', style: styles.facts }, t('loading')));
+      } else if (kitState.phase === 'error') {
+        children.push(h('div', { key: 'error', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+          h('p', { style: styles.error, role: 'status' },
+            kitState.code > 0 ? tf(t, 'failed', { status: kitState.code }) : tf(t, 'network', { message: kitState.message })),
+          h('button', { type: 'button', style: styles.action, onClick: reloadAll }, t('retry'))));
+      } else if (data === null) {
+        children.push(h('div', { key: 'empty', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+          h('p', { style: styles.error, role: 'status' }, t('summaryUnavailable')),
+          h('button', { type: 'button', style: styles.action, onClick: reloadAll }, t('retry'))));
+      } else {
+        // `compat` rides the kit status document, not the provider's, so the
+        // mismatch explanation still renders when the provider routes 404.
+        children.push(h(ProviderSection, {
+          key: 'provider', t: t, status: providerState, provider: providerData,
+          compat: asRecord(providerInfo.compat) ? providerInfo.compat : null,
+          version: providerVersion
+        }));
+        if (unsigned.length > 0 && providerKey !== undefined) {
+          children.push(h(LoginBlock, { key: 'login', t: t, controlKey: providerKey, regions: unsigned, onChanged: reloadAll }));
+        }
+        children.push(h(AccountsBlock, { key: 'accounts', t: t, regions: regions, providerKey: providerKey, onChanged: reloadAll }));
+        children.push(h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }));
+        children.push(h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }));
+        children.push(h(PatchesBlock, { key: 'patches', t: t, data: data, kitKey: kitKey, onChanged: reloadAll }));
+        children.push(h(HeadroomBlock, {
+          key: 'headroom', t: t, applied: headroomApplied, tier: headroomTier,
+          providerKey: providerKey, onChanged: reloadProvider
+        }));
+      }
+
+      children.push(h('div', { key: 'where', style: styles.note },
+        h('span', { style: styles.noteTitle }, t('whereTitle')),
+        h('span', { style: styles.noteBody }, t('whereBody'))));
+
+      return h('div', { style: styles.card, 'data-workbuddy-kit-card': true }, children);
+    }
+
+    /**
+     * The cached menu snapshot. Deliberately holds no control key: the key lives
+     * only in component state, so a cache hit cannot skip a per-click key read.
+     * @type {{at:number, tier:string, applied:boolean, providerOk:boolean}|null}
+     */
+    let menuCache = null;
+
+    /** GET one route and parse it; a failed route resolves to null. */
+    function getJson(path, signal) {
+      return fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: signal })
+        .then(function (response) {
+          if (!response.ok) return null;
+          return response.json().catch(function () { return null; });
+        });
+    }
+
+    /** Read both status documents for the menu row; either half may be null. */
+    function readStatusPair(signal) {
+      return getJson(KIT_STATUS_PATH, signal).then(function (kit) {
+        return getJson(PROVIDER_STATUS_PATH, signal).then(
+          function withProvider(provider) { return { kit: kit, provider: provider }; },
+          function withoutProvider() { return { kit: kit, provider: null }; }
+        );
+      });
+    }
+
+    /** Reduce both documents to what the menu row needs. */
+    function menuSnapshot(pair) {
+      const headroom = transformOf(pair.kit, HEADROOM_TRANSFORM);
+      const applied = headroom !== undefined && headroom.state === 'applied';
+      const provider = pair.provider;
+      const tier = provider !== null && typeof provider.contextWindowHeadroom === 'string'
+        && HEADROOM_TIERS.indexOf(provider.contextWindowHeadroom) !== -1
+        ? provider.contextWindowHeadroom : '0';
+      return { at: Date.now(), tier: tier, applied: applied, providerOk: provider !== null };
+    }
+
+    /**
+     * Model-menu row: label plus a three-way headroom picker.
+     *
+     * Reading policy, chosen for the least traffic that still stays current: the
+     * row only mounts when the model menu opens, so it reads both status
+     * documents on mount and then caches the answer for MENU_CACHE_MS. Reopening
+     * the menu inside that window renders from the cache with zero requests;
+     * nothing polls while the menu is closed, and no composer keystroke can
+     * trigger a read. A click still fetches a fresh provider key on demand,
+     * because the control key is never cached outside component state.
+     */
+    function ModelMenuHeadroom(props) {
+      const t = typeof props.t === 'function' ? props.t : boundCopy();
+      const [snap, setSnap] = React.useState(function initial() {
+        if (menuCache !== null && Date.now() - menuCache.at < MENU_CACHE_MS) return menuCache;
+        return null;
+      });
+      const [key, setKey] = React.useState(undefined);
+      const [busy, setBusy] = React.useState(false);
+      const [failure, setFailure] = React.useState(null);
+      const alive = useAlive();
+
+      React.useEffect(
+        function load() {
+          if (snap !== null) return undefined;
+          let cancelled = false;
+          const controller = new AbortController();
+          readStatusPair(controller.signal).then(
+            function ready(pair) {
+              if (cancelled) return;
+              const next = menuSnapshot(pair);
+              menuCache = next;
+              setSnap(next);
+              if (pair.provider !== null && typeof pair.provider.controlKey === 'string') setKey(pair.provider.controlKey);
+            },
+            function broken(error) {
+              if (cancelled || (error && error.name === 'AbortError')) return;
+              setFailure(String((error && error.message) || error));
+            }
+          );
+          return function cleanup() {
+            cancelled = true;
+            controller.abort();
+          };
+        },
+        [snap]
+      );
+
+      const current = snap !== null && HEADROOM_TIERS.indexOf(snap.tier) !== -1 ? snap.tier : '0';
+      const disabled = props.locked === true || busy || snap === null || snap.applied !== true;
+
+      const choose = function choose(tier) {
+        if (disabled || tier === current) return;
+        setBusy(true);
+        setFailure(null);
+        const ready = key !== undefined ? Promise.resolve(key) : readStatusPair().then(function picked(pair) {
+          return pair.provider !== null && typeof pair.provider.controlKey === 'string' ? pair.provider.controlKey : undefined;
+        });
+        ready
+          .then(function change(controlKey) {
+            if (controlKey === undefined) throw new Error('no-control-key');
+            return postProvider(controlKey, { action: 'setContextWindowHeadroom', tier: tier }).then(function applied(result) {
+              if (!result.ok) {
+                throw new Error(result.detail !== '' ? result.detail : result.error !== '' ? result.error : 'HTTP ' + String(result.status));
+              }
+              return controlKey;
+            });
+          })
+          .then(
+            function done(controlKey) {
+              if (!alive.current) return;
+              setBusy(false);
+              setKey(controlKey);
+              const next = { at: Date.now(), tier: tier, applied: snap !== null && snap.applied === true, providerOk: true };
+              menuCache = next;
+              setSnap(next);
+              if (typeof props.dismiss === 'function') props.dismiss();
+            },
+            function failed(error) {
+              if (!alive.current) return;
+              setBusy(false);
+              const message = tf(t, 'headroomFailed', { message: String((error && error.message) || error) });
+              if (typeof props.reportFailure === 'function') props.reportFailure(message);
+              else setFailure(message);
+            }
+          );
+      };
+
+      const buttons = HEADROOM_TIERS.map(function each(tier) {
+        const active = tier === current;
+        return h('button', {
+          key: 'tier-' + tier, type: 'button', role: 'menuitemradio',
+          'aria-checked': active,
+          'aria-label': tf(t, 'headroomAria', { percent: tier }),
+          disabled: disabled,
+          style: disabled ? { ...styles.menuSegment, ...styles.disabled } : active ? styles.menuSegmentActive : styles.menuSegment,
+          onClick: function onClick() { choose(tier); }
+        }, tf(t, 'headroomOption', { percent: tier }));
+      });
+
+      return h('div', { style: styles.menuRow, 'data-workbuddy-kit-menu': true },
+        h('span', { style: styles.menuLabel }, t('headroomTitle')),
+        h('span', { style: styles.menuSegments }, buttons),
+        failure === null ? null : h('span', { style: styles.error }, failure));
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply: function apply(ctx) {
+        // Everything this plugin keeps alive beyond one render is a dictionary or
+        // a slot cell, so it is registered inside ctx.effect and disposed with the
+        // plugin. Render-scoped work (requests, the login poll interval) is owned
+        // by component effects that abort or clear it on unmount.
+        runtime.locale = ctx.locale;
+        ctx.effect(
+          function dictionaries() {
+            return ctx.locale.register(NS, { zh: zh, en: en });
+          },
+          'workbuddy-kit: dictionaries'
+        );
+        ctx.slots.inject('plugins.bundle.config', function registerCard() {
+          return ctx.slots.register({ name: 'plugins.bundle.config', key: PACKAGE_NAME, locale: NS }, BundleConfigCard);
+        });
+        ctx.slots.inject('conversation.input.model.options', function registerMenu() {
+          return ctx.slots.register(
+            { name: 'conversation.input.model.options', id: 'workbuddy-kit-headroom', order: 40 },
+            ModelMenuHeadroom
+          );
+        });
+      }
+    };
+  }
+});
