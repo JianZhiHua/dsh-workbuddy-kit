@@ -91,6 +91,27 @@ window.__ModuleLoader__.load({
       compatMismatch:
         '与当前 DSH {runtime} 不兼容：dsh-workbuddy {version} 只声明支持 {engines}，插件行因此没有被加载，账号和模型都用不了。',
       compatExemptHint: '如果已为这个版本加了版本豁免，可以忽略这条。',
+      compatTitle: '版本兼容',
+      compatFacts: '当前 DSH {runtime}、provider {version}、声明 {engines}',
+      compatOk: '兼容',
+      compatBlocked: '不兼容，未加载',
+      compatUnknown: '无法判定',
+      compatRelax: '放宽并重载',
+      compatRelaxBusy: '正在放宽…',
+      compatRelaxed: '已把 engines.dsh 放宽到 {engines}，并重载了插件。',
+      compatRelaxFailed: '放宽失败：{message}',
+      compatAlreadyOk: '声明已经接受当前 DSH，没有改动。',
+      compatRestore: '恢复 manifest 备份',
+      compatRestoreBusy: '正在恢复…',
+      compatRestoreConfirm: '恢复 manifest 备份会把 dsh-workbuddy 的 package.json 改回备份内容，确定吗？',
+      compatRestored: '已恢复 manifest 备份 {file}。',
+      compatRestoreFailed: '恢复 manifest 备份失败：{message}',
+      compatManualHint: '本行的 config.relaxEngines 为 false：只有在上面手动点「放宽并重载」才会改写声明。',
+      compatBackups: 'manifest 备份 {count} 个',
+      rowMissing: '没有装载行',
+      rowPhase: '装载行状态：{phase}',
+      rowDiagnostic: '装载行诊断：{detail}',
+      rowHint: '只有装载行处于 active 才代表它真的在服务。',
       signedIn: '已登录',
       signedOut: '未登录',
       accountsCount: '账号 {count} 个',
@@ -216,6 +237,27 @@ window.__ModuleLoader__.load({
       compatMismatch:
         'Incompatible with this DSH {runtime}: dsh-workbuddy {version} declares support for {engines} only, so the loader skips every row it contributes — accounts and models are unavailable.',
       compatExemptHint: 'If a version exemption was granted for this pair, ignore this.',
+      compatTitle: 'Version compatibility',
+      compatFacts: 'DSH {runtime} · provider {version} · declares {engines}',
+      compatOk: 'Compatible',
+      compatBlocked: 'Incompatible, not loaded',
+      compatUnknown: 'Cannot tell',
+      compatRelax: 'Widen and reload',
+      compatRelaxBusy: 'Widening…',
+      compatRelaxed: 'Widened engines.dsh to {engines} and reloaded the plugin.',
+      compatRelaxFailed: 'Could not widen the range: {message}',
+      compatAlreadyOk: 'The declaration already accepts this DSH; nothing changed.',
+      compatRestore: 'Restore manifest backup',
+      compatRestoreBusy: 'Restoring…',
+      compatRestoreConfirm: 'Restoring the manifest backup rewrites dsh-workbuddy’s package.json. Continue?',
+      compatRestored: 'Restored the manifest backup {file}.',
+      compatRestoreFailed: 'Could not restore the manifest backup: {message}',
+      compatManualHint: 'This row sets config.relaxEngines to false, so the declaration is only widened by the button above.',
+      compatBackups: '{count} manifest backup(s)',
+      rowMissing: 'No loader row',
+      rowPhase: 'Loader row: {phase}',
+      rowDiagnostic: 'Row diagnostic: {detail}',
+      rowHint: 'Only an `active` row is actually serving.',
       signedIn: 'Signed in',
       signedOut: 'Signed out',
       accountsCount: '{count} account(s)',
@@ -470,6 +512,21 @@ window.__ModuleLoader__.load({
       warn: { color: 'var(--dsw-alias-state-warn-primary, #9a6700)', fontSize: '12px', lineHeight: '18px' },
       error: { color: 'var(--dsw-alias-state-error-primary, #d1242f)', fontSize: '12px', lineHeight: '18px' },
       problems: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '11px', lineHeight: '16px', overflowWrap: 'anywhere' },
+      // Loader diagnostics are raw error text; a monospace face keeps paths and
+      // identifiers readable without pretending to be body copy.
+      diagnostic: {
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        fontSize: '11px', lineHeight: '16px', overflowWrap: 'anywhere',
+        color: 'var(--dsw-alias-label-tertiary)'
+      },
+      // The compatibility block sits inside a section, so it lifts itself onto
+      // the base layer instead of repeating the section's own background.
+      compatBlock: {
+        display: 'flex', flexDirection: 'column', gap: '8px',
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-md, 8px)',
+        background: 'var(--dsw-alias-bg-layer-1)', padding: '10px 12px'
+      },
       segmented: {
         display: 'inline-flex', alignItems: 'stretch', border: '0.5px solid var(--dsw-alias-border-l3)',
         borderRadius: '999px', overflow: 'hidden', background: 'var(--dsw-alias-bg-layer-1)'
@@ -840,6 +897,144 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Version compatibility: does the installed provider accept this Harness?
+     *
+     * A bundle whose `engines.dsh` excludes the running DSH is installed and
+     * enabled but contributes **no rows**, so the provider's own routes answer
+     * 404 and nothing else in the UI explains it. This block therefore renders in
+     * every provider branch — loading, absent, normal — and offers the two
+     * repairs the Host can perform: widen the declaration (then recompose the
+     * bundle layer) and restore the manifest backup that widening left behind.
+     *
+     * `provider.manifest` is authoritative; `provider.compat` is the older field
+     * the Host still sends, read only when the manifest report is missing.
+     */
+    function CompatBlock(props) {
+      const t = props.t;
+      const manifest = asRecord(props.manifest) ? props.manifest : null;
+      const legacy = asRecord(props.compat) ? props.compat : null;
+      const row = asRecord(props.row) ? props.row : null;
+      const key = props.kitKey;
+      const changed = props.onChanged;
+      const [busy, setBusy] = React.useState(null);
+      const [note, setNote] = React.useState(null);
+      const [failure, setFailure] = React.useState(null);
+      const alive = useAlive();
+
+      const pick = function pick(field) {
+        if (manifest !== null && typeof manifest[field] === 'string' && manifest[field] !== '') return manifest[field];
+        if (legacy !== null && typeof legacy[field] === 'string' && legacy[field] !== '') return legacy[field];
+        return null;
+      };
+      const runtime = pick('runtime');
+      const engines = pick('engines');
+      const version = typeof props.version === 'string' && props.version !== '' ? props.version : pick('version');
+      const verdict = manifest !== null ? manifest.satisfied : legacy !== null ? legacy.satisfied : null;
+      const satisfied = verdict === true ? true : verdict === false ? false : null;
+      const backups = manifest !== null && typeof manifest.backups === 'number' ? manifest.backups : 0;
+      const shown = function shown(value) {
+        return value === null || value === undefined || value === '' ? '—' : String(value);
+      };
+      const pill = satisfied === true
+        ? { label: t('compatOk'), style: styles.stateApplied }
+        : satisfied === false
+          ? { label: t('compatBlocked'), style: styles.stateUnsupported }
+          : { label: t('compatUnknown'), style: styles.stateMissing };
+
+      const relax = function relax() {
+        if (key === undefined || busy !== null) return;
+        setBusy('compat');
+        setNote(null);
+        setFailure(null);
+        postKit(key, { action: 'compat' }).then(function finished(result) {
+          if (!alive.current) return;
+          setBusy(null);
+          if (!result.ok) {
+            setFailure(failureText(t, result, 'compatRelaxFailed'));
+            changed();
+            return;
+          }
+          const relaxed = result.payload !== undefined && asRecord(result.payload.relaxed) ? result.payload.relaxed : null;
+          const range = relaxed !== null && typeof relaxed.engines === 'string' && relaxed.engines !== '' ? relaxed.engines : engines;
+          setNote(relaxed !== null && relaxed.changed === true
+            ? tf(t, 'compatRelaxed', { engines: shown(range) })
+            : t('compatAlreadyOk'));
+          // The reply carries the resulting document too, but re-reading keeps one
+          // code path with every other action, and the extra GET is loopback.
+          changed();
+        });
+      };
+
+      const restore = function restore() {
+        if (key === undefined || busy !== null) return;
+        if (!window.confirm(t('compatRestoreConfirm'))) return;
+        setBusy('restore');
+        setNote(null);
+        setFailure(null);
+        postKit(key, { action: 'restoreManifest' }).then(function finished(result) {
+          if (!alive.current) return;
+          setBusy(null);
+          if (!result.ok) {
+            setFailure(failureText(t, result, 'compatRestoreFailed'));
+            changed();
+            return;
+          }
+          const restored = result.payload !== undefined && typeof result.payload.restored === 'string' ? result.payload.restored : '';
+          setNote(tf(t, 'compatRestored', { file: restored.split('/').pop() || restored }));
+          changed();
+        });
+      };
+
+      const body = [
+        h('div', { key: 'head', style: styles.head },
+          h('span', { style: styles.sectionTitle }, t('compatTitle')),
+          h('span', { style: [styles.pill, pill.style] }, pill.label)),
+        h('span', { key: 'facts', style: styles.facts },
+          tf(t, 'compatFacts', { runtime: shown(runtime), version: shown(version), engines: shown(engines) }))
+      ];
+      if (satisfied === false) {
+        body.push(h('div', { key: 'blocked', style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+          h('p', { style: styles.error, role: 'status' },
+            tf(t, 'compatMismatch', { runtime: shown(runtime), version: shown(version), engines: shown(engines) })),
+          h('span', { style: styles.hint }, t('compatExemptHint'))));
+      }
+      if (row !== null) {
+        const missingRow = row.present === false;
+        const phaseShown = typeof row.phase === 'string' && row.phase !== '' && row.phase !== 'active';
+        const diagnosticShown = typeof row.diagnostic === 'string' && row.diagnostic !== '';
+        if (missingRow) body.push(h('span', { key: 'row-missing', style: styles.facts }, t('rowMissing')));
+        if (phaseShown) body.push(h('span', { key: 'row-phase', style: styles.facts }, tf(t, 'rowPhase', { phase: row.phase })));
+        if (diagnosticShown) {
+          body.push(h('span', { key: 'row-diagnostic', style: styles.diagnostic },
+            tf(t, 'rowDiagnostic', { detail: row.diagnostic })));
+        }
+        // The hint explains a line above it, so it only appears when there is
+        // something to explain (an unknown row with no phase says nothing).
+        if (missingRow || phaseShown || diagnosticShown) {
+          body.push(h('span', { key: 'row-hint', style: styles.hint }, t('rowHint')));
+        }
+      }
+      const actions = [h('button', {
+        key: 'relax', type: 'button', style: styles.primary,
+        disabled: key === undefined || busy !== null, onClick: relax
+      }, busy === 'compat' ? t('compatRelaxBusy') : t('compatRelax'))];
+      if (backups > 0) {
+        actions.push(h('button', {
+          key: 'restore', type: 'button', style: styles.action,
+          disabled: key === undefined || busy !== null, onClick: restore
+        }, busy === 'restore' ? t('compatRestoreBusy') : t('compatRestore')));
+        actions.push(h('span', { key: 'backups', style: styles.facts }, tf(t, 'compatBackups', { count: backups })));
+      }
+      body.push(h('div', { key: 'actions', style: styles.actions }, actions));
+      if (props.relaxEngines === false) {
+        body.push(h('span', { key: 'manual', style: styles.warn }, t('compatManualHint')));
+      }
+      if (note !== null) body.push(h('p', { key: 'note', style: styles.ok, role: 'status' }, note));
+      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
+      return h('div', { key: 'compat', style: styles.compatBlock, 'data-workbuddy-kit-compat': true }, body);
+    }
+
+    /**
      * Provider state: overall sign-in, per-region account count and model scope.
      * Reads the provider's own status document, which may simply be absent.
      */
@@ -847,7 +1042,6 @@ window.__ModuleLoader__.load({
       const t = props.t;
       const status = props.status;
       const provider = props.provider;
-      const compat = asRecord(props.compat) ? props.compat : null;
       const title = h('div', { style: styles.head },
         h('span', { style: styles.sectionTitle }, t('providerTitle')),
         provider === null ? null
@@ -855,31 +1049,25 @@ window.__ModuleLoader__.load({
               h('span', { style: provider.status === 'signed-in' ? styles.dotOn : styles.dotOff, 'aria-hidden': true }),
               provider.status === 'signed-in' ? t('signedIn') : t('signedOut')));
 
-      // A declared-range mismatch is the reason the rows vanish: the loader skips
-      // every row the bundle contributes, so the provider's own routes answer 404
-      // and this card would otherwise only report "unreachable" and stop there.
-      // It is therefore rendered in every branch, including the absent-provider
-      // one — that is exactly where the real failure lands.
-      const mismatch = compat !== null && compat.satisfied === false
-        ? h('div', { key: 'compat', style: styles.note },
-            h('p', { style: styles.error, role: 'status' },
-              tf(t, 'compatMismatch', {
-                runtime: typeof compat.runtime === 'string' && compat.runtime !== '' ? compat.runtime : '?',
-                version: typeof props.version === 'string' && props.version !== '' ? props.version : '?',
-                engines: typeof compat.engines === 'string' && compat.engines !== '' ? compat.engines : '?'
-              })),
-            h('span', { style: styles.hint }, t('compatExemptHint')))
-        : null;
+      // The compatibility block is part of every branch below: a blocked bundle
+      // is exactly the case where the provider status is absent, so gating it on
+      // a successful provider read would hide the one explanation that matters.
+      const compatBlock = h(CompatBlock, {
+        key: 'compat', t: t,
+        manifest: props.manifest, compat: props.compat, row: props.row,
+        version: props.version, relaxEngines: props.relaxEngines, kitKey: props.kitKey,
+        onChanged: props.onChanged
+      });
 
       if (status.phase === 'loading') {
-        return h('div', { key: 'provider', style: styles.section }, mismatch, title,
+        return h('div', { key: 'provider', style: styles.section }, title, compatBlock,
           h('span', { style: styles.hint }, t('providerLoading')));
       }
       if (provider === null) {
         const detail = status.code > 0
           ? tf(t, 'failed', { status: status.code })
           : status.message !== '' ? tf(t, 'network', { message: status.message }) : '';
-        return h('div', { key: 'provider', style: styles.section }, mismatch, title,
+        return h('div', { key: 'provider', style: styles.section }, title, compatBlock,
           h('span', { style: styles.warn }, t('providerUnavailable')),
           detail === '' ? null : h('span', { style: styles.problems }, detail));
       }
@@ -903,7 +1091,7 @@ window.__ModuleLoader__.load({
             h('span', { style: styles.facts }, facts.join(' · '))));
       });
       return h('div', { key: 'provider', style: styles.section, 'data-workbuddy-kit-provider': true },
-        mismatch, title, regions.length === 0 ? null : h('div', { style: styles.rows }, rows));
+        title, compatBlock, regions.length === 0 ? null : h('div', { style: styles.rows }, rows));
     }
 
     /**
@@ -1519,12 +1707,22 @@ window.__ModuleLoader__.load({
 
       if (props.view === 'summary') return h(SummaryLine, { t: t, state: kitState });
 
-      const data = kitState.phase === 'ready' && asRecord(kitState.data) ? kitState.data : null;
-      const providerData = providerState.phase === 'ready' && asRecord(providerState.data) ? providerState.data : null;
+      // The documents are read from the value, not from the phase: a reload keeps
+      // the previous document in state so the sections can stay mounted while the
+      // next one is in flight (see the branch below).
+      const data = asRecord(kitState.data) ? kitState.data : null;
+      const providerData = asRecord(providerState.data) ? providerState.data : null;
       const kitInfo = data !== null && asRecord(data.kit) ? data.kit : {};
       const providerInfo = data !== null && asRecord(data.provider) ? data.provider : {};
       const kitVersion = typeof kitInfo.version === 'string' ? kitInfo.version : '?';
       const providerVersion = typeof providerInfo.version === 'string' ? providerInfo.version : null;
+      // The compatibility layer: `manifest` reports what `engines.dsh` says and
+      // what the loader did with it; `compat` is the older verdict and stays as a
+      // fallback; `row` is the loader's live phase (only `active` serves).
+      const manifest = data !== null && asRecord(providerInfo.manifest) ? providerInfo.manifest : null;
+      const legacyCompat = data !== null && asRecord(providerInfo.compat) ? providerInfo.compat : null;
+      const providerRow = data !== null && asRecord(providerInfo.row) ? providerInfo.row : null;
+      const relaxEngines = data !== null && asRecord(data.config) ? data.config.relaxEngines : undefined;
       const kitKey = data !== null && typeof data.key === 'string' ? data.key : undefined;
       const providerKey = providerData !== null && typeof providerData.controlKey === 'string' ? providerData.controlKey : undefined;
       const regions = data !== null && Array.isArray(data.accounts) ? data.accounts : [];
@@ -1549,9 +1747,14 @@ window.__ModuleLoader__.load({
               t('refresh'))))
       ];
 
-      if (kitState.phase === 'loading') {
+      // A reload keeps the last document: blanking the card between a click and
+      // the next status would unmount every section, and the compatibility block
+      // reports its own action result locally — that result must survive the
+      // refresh it triggers. Only a first load (no document yet) shows the
+      // loading line, and only a real failure replaces the sections with retry.
+      if (data === null && kitState.phase === 'loading') {
         children.push(h('div', { key: 'loading', style: styles.facts }, t('loading')));
-      } else if (kitState.phase === 'error') {
+      } else if (data === null && kitState.phase === 'error') {
         children.push(h('div', { key: 'error', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
           h('p', { style: styles.error, role: 'status' },
             kitState.code > 0 ? tf(t, 'failed', { status: kitState.code }) : tf(t, 'network', { message: kitState.message })),
@@ -1561,12 +1764,13 @@ window.__ModuleLoader__.load({
           h('p', { style: styles.error, role: 'status' }, t('summaryUnavailable')),
           h('button', { type: 'button', style: styles.action, onClick: reloadAll }, t('retry'))));
       } else {
-        // `compat` rides the kit status document, not the provider's, so the
-        // mismatch explanation still renders when the provider routes 404.
+        // `manifest` rides the kit status document, not the provider's, so the
+        // compatibility block still renders when the provider routes 404.
         children.push(h(ProviderSection, {
           key: 'provider', t: t, status: providerState, provider: providerData,
-          compat: asRecord(providerInfo.compat) ? providerInfo.compat : null,
-          version: providerVersion
+          manifest: manifest, compat: legacyCompat, row: providerRow,
+          version: providerVersion, relaxEngines: relaxEngines,
+          kitKey: kitKey, onChanged: reloadAll
         }));
         if (unsigned.length > 0 && providerKey !== undefined) {
           children.push(h(LoginBlock, { key: 'login', t: t, controlKey: providerKey, regions: unsigned, onChanged: reloadAll }));

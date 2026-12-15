@@ -14,6 +14,7 @@ lib/patch.mjs       inspect / apply / restore around them (anchors, node --check
 lib/accounts.mjs    parse exports, merge into the provider's account documents, read back
 lib/atomic.mjs      the provider's own lock + atomic write protocol, reimplemented
 lib/compat.mjs      minimal SemVer range check for the provider-vs-Harness verdict
+lib/manifest.mjs    the one manifest edit: widen engines.dsh, back it up, restore it
 lib/http.mjs        Host/Origin fence, control key, JSON body/response helpers
 lib/reload.mjs      recompose the provider's loader row
 client.js           the card and the model-menu row
@@ -43,16 +44,20 @@ reports honestly when an anchor has moved.
 ## Request flow
 
 ```
-browser card ──GET  /plugins/workbuddy-kit/status──► status document (no tokens)
+browser card ──GET  /plugins/workbuddy-kit/status──► status document (no tokens; manifest + loader row included)
              ──POST /plugins/workbuddy-kit/action──► import | export | patch | restore | reload
                                                         │
                                             accounts.mjs│patch.mjs
                                                         ▼
                              $DSH_HOME/.workbuddy-*-auth.json(.accounts.json)
                              <profile>/node_modules/dsh-workbuddy/lib/index.js
+                             <profile>/node_modules/dsh-workbuddy/package.json
                                                         │
                                               reload.mjs▼
-                                     pluginManager.setPluginEnabled(row, true)
+              row exists?  pluginManager.setPluginEnabled(row, true)
+              no row?      pluginManager.setBundleEnabled(bundle, false → true)
+                                                        │
+                                          read back the loader row
 ```
 
 Provider-owned concerns stay with the provider: the card calls
@@ -70,6 +75,8 @@ control key. This bundle never proxies those.
 | Account sidecar unreadable | The import is refused (`unreadable-store`) instead of overwriting a file that may hold the only copy |
 | Reload cannot settle | The action still returns `ok: true` with `reload.ok: false` and a detail the card shows |
 | Another writer holds the account lock | The lock protocol waits, then fails with `FILE_LOCK_TIMEOUT` rather than writing underneath it |
+| `engines.dsh` excludes the running Harness | The range is widened (upper bounds only) and the bundle layer recomposed; the card then reports the row's phase and diagnostic, because a widened declaration is not a compatibility claim |
+| A patch is refused after the manifest edit | The manifest change is still reported; the transform error rides along instead of discarding it |
 
 ## Testing
 

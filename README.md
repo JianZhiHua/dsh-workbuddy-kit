@@ -24,6 +24,8 @@
 | The plugin has no configuration card of its own | Accounts, credits and model scope are scattered across the Settings page | Adds a card on **Plugins → DSH WorkBuddy**: regions, accounts, switch, delete, import, export |
 | The declared context window equals the real ceiling | Chinese text is ~1–1.5 chars/token while DSH estimates 4 chars/token, so compaction fires late and an overflow that the upstream answers kills the turn | Declares 0/5/10% more than the real window, moving the compaction threshold just past true capacity — the upstream then returns an overflow error pi-ai recognises and DSH retries through compaction |
 | Compaction requests carry their own `max_tokens` | Model ceilings differ (`glm-5.4` 32768, `hy4std` 64000); an over-cap value makes the upstream answer `11133`, which pi-ai does **not** classify as overflow, so nothing retries and compaction always fails | Clamps `max_tokens` / `max_completion_tokens` to the model's own ceiling, only ever downwards |
+| Upstream still declares 0.2.x | After a DSH upgrade its `engines.dsh` no longer matches, the loader skips **every** row it contributes, and accounts and models vanish with nothing in the UI | Widens `engines.dsh` (upper bounds only, the upstream's floor untouched), recomposes that bundle layer, then reports the loader row's real phase and diagnostic |
+| `dsh-llm-pi-ai` requires image-budget fields since 0.2.3 | The older provider ships without `requestImageBudgetCount`, so the divisor is `undefined`, the per-image budget becomes `NaN`, and once a history holds one image **every later turn fails** | Adds `requestImageBudgetCount` / `maxRequestImages` / `imageOffloadCountQuantum` (upstream only fixed this in 1.0.25) |
 
 > Install `dsh-workbuddy` first. This bundle ships no provider: removing it leaves WorkBuddy models working, you just lose the features above.
 
@@ -65,6 +67,17 @@ Rules that matter:
 
 **Export** writes `workbuddy-accounts-<timestamp>.json` in buddy-switch's flat shape, so accounts can move between the two tools in either direction. That file contains plaintext tokens.
 
+## Staying compatible with 0.3+
+
+Upstream has not been updated for a long time, so "wait for the upstream to support the new release" is not a plan. This bundle owns that layer:
+
+1. **Widen the declaration.** The running DSH version is compared with the provider's `engines.dsh`. On a mismatch, every alternative's upper bound is replaced with the next minor (`<0.4.0-0` on a `0.3.x` Harness, matching how DSH writes its own ranges) while **every lower bound stays untouched** — a floor is the upstream's statement about the API it was written against, and lowering it is how a plugin ends up on a Harness it never supported. The original is backed up as `package.json.kit-backup-<timestamp>` and the card restores it.
+2. **Recompose the bundle layer.** Editing the declaration is not enough: the row was never contributed, so a row-level reload has nothing to reload. The layer is disabled and re-enabled, which re-runs the compatibility check. When a row does exist, the row is recomposed in place.
+3. **Report what actually happened.** The action returns `mechanism` (`bundle` or `row`), `application`, and the loader row's `phase` and `diagnostic` read back afterwards. A widened declaration is **not** a compatibility claim: if the provider really calls a removed API, the row shows `failed` and the card says so.
+4. **Fill the contract fields.** Since 0.2.3 the Harness requires image-budget fields the older provider omits (see the table above).
+
+Container and desktop behave the same; only "who opens the authorization page" differs. In a container there is no browser, so the card hands the URL to *your* browser; on the desktop build the local browser works just as well. Before writing a patched bundle the syntax check prefers `DSH_NODE_EXECUTABLE`, because on the desktop build `process.execPath` is the Electron binary and `--check` would launch the application; when no real Node is available the check is skipped and labelled as skipped rather than faked.
+
 ## How the patching behaves
 
 Both patches rewrite the **installed** `dsh-workbuddy/lib/index.js`, because both values are constructed inside that bundle and are not reachable from another plugin.
@@ -73,7 +86,7 @@ Both patches rewrite the **installed** `dsh-workbuddy/lib/index.js`, because bot
 - **Syntax before commit.** The patched source is written to a sibling `.mjs` and checked with `node --check` first; a result that does not parse is discarded and the live file is untouched.
 - **Backups.** Each write copies the file to `lib/index.js.kit-backup-<timestamp>` first. "Restore backup" only ever uses those, never `.orig-*` files left by other scripts.
 - **Self-repair.** The watcher compares `lib/index.js` mtime+size every 2.5 s; a change (a `pnpm install` reinstall, a plugin upgrade) is debounced by 1.5 s and the missing patches are re-applied, then the row is reloaded. It polls instead of using `fs.watch` because pnpm replaces the file by rename, which silently ends a watch on the old inode.
-- **Version aware.** The anchors are verified against `dsh-workbuddy@1.0.23`–`1.0.26` builds (CI runs against the real artifact). Once upstream fixes one of the two, that patch reports "mismatch" and is skipped without affecting the other.
+- **Version aware.** The anchors are verified against `dsh-workbuddy@1.0.23`–`1.0.26` builds (CI runs against the real artifact). Once upstream fixes one of them, that patch reports "applied" or "mismatch" and is skipped without affecting the others; `hostContract` is already applied on 1.0.25+.
 
 ## Configuration
 
@@ -83,6 +96,7 @@ Both patches rewrite the **installed** `dsh-workbuddy/lib/index.js`, because bot
   config:
     autoRepair: true          # re-apply missing patches automatically (default true)
     autoReload: true          # reload the provider after patching / importing (default true)
+    relaxEngines: true        # widen an unmet engines.dsh automatically (default true, backed up)
     watchIntervalMs: 2500     # polling interval, 500–60000
     allowedHosts: []          # LAN authorities the card may be served from
     # pluginDir: /data/dsh/profiles/web/node_modules/dsh-workbuddy   # inferred from the profile by default
@@ -122,7 +136,7 @@ The status document contains **no tokens**; only the key-protected `export` acti
 ## Development
 
 ```sh
-node --test                       # 45 cases, plain node:test, zero dependencies
+node --test                       # 59 cases, plain node:test, zero dependencies
 WORKBUDDY_PRISTINE=/path/to/dsh-workbuddy/lib/index.js node --test   # also patch a real bundle
 node --check client.js            # browser half syntax
 ```

@@ -1,8 +1,8 @@
 {
   "name": "dsh-workbuddy-kit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "DSH WorkBuddy Kit",
-  "description": "Companion bundle for dsh-workbuddy: import accounts from a JSON export, manage them on the bundle page, keep two known upstream bugs patched, and pick a context-window headroom. Does not replace dsh-workbuddy and needs no build step.",
+  "description": "Companion bundle for dsh-workbuddy: import accounts from a JSON export, keep the provider loadable on newer Harness releases (engines.dsh + the 0.3 profile fields), and keep two known upstream bugs patched. Works in a container and on the desktop build; no build step, no runtime dependencies.",
   "type": "module",
   "license": "MIT",
   "private": false,

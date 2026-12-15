@@ -24,6 +24,8 @@
 | 插件页没有自己的配置卡 | 账号、余额、范围散落在设置页，看不见全貌 | 在 **插件页 → DSH WorkBuddy** 里加一张卡：区域、账号、切换、删除、导入、导出 |
 | 声明的上下文窗口 = 真实上限 | 中文 1–1.5 字/token，DSH 按 4 字符/token 估算，压缩往往触发太晚，撞上游超限后整轮失败 | 把声明窗口向上放宽 0/5/10%，让压缩阈值落在真实容量之后：上游会回一个 pi-ai 认识的溢出错误，走正常的压缩重试，而不是直接失败 |
 | 压缩请求带自己的 `max_tokens` | 模型上限不齐（`glm-5.4` 32768、`hy4std` 64000），超了上游回 `11133`，pi-ai 不认为是溢出，**不重试**，压缩必然失败 | 把 `max_tokens` / `max_completion_tokens` 钳到模型自己的上限，只降不升 |
+| 上游停在 0.2.x 的声明里 | DSH 升到 0.3 后 `engines.dsh` 不匹配，Loader 跳过 provider 的**全部**行：插件看着装着、其实没跑，账号和模型一起消失，界面不解释 | 放宽 `engines.dsh`（保留上游写的下界，只抬上界）并重组该 bundle 层；随后报告装载行的真实状态（active / failed + 诊断） |
+| 0.2.3 起 `dsh-llm-pi-ai` 要求新的图片预算字段 | 旧版 provider 不带 `requestImageBudgetCount`，除数是 `undefined` → 每图预算算成 `NaN`，只要历史里有一张图，**之后每一轮都失败** | 补 `requestImageBudgetCount` / `maxRequestImages` / `imageOffloadCountQuantum` 三个字段（上游 1.0.25 才修，旧版一律缺） |
 
 > 先装 `dsh-workbuddy`，再装本插件。本插件不自带 provider，摘掉它也不影响 WorkBuddy 模型的正常使用，只少了上面这些功能。
 
@@ -67,6 +69,17 @@ dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
 
 「导出」按 buddy-switch 的扁平格式写出 `workbuddy-accounts-<时间戳>.json`，可以在两个工具之间来回搬账号。**文件里是明文 token，注意存放。**
 
+## 对 0.3+ 的兼容
+
+上游作者已经很久没更新了，所以「上游什么时候支持新版本」不能作为依赖。本插件把这一层自己接住：
+
+1. **放宽声明**：read 当前运行的 DSH 版本，若 provider 的 `engines.dsh` 不接受它，就把**每个分支的上界**换成下一个 minor（0.x 用 `<0.N+1.0-0`，与 DSH 自己的写法一致），**下界一个字不动**——下界是上游对「我用的是哪套 API」的声明，向下放宽等于把插件塞进它从没支持过的 Harness。原文备份成 `package.json.kit-backup-<时间戳>`，卡片可一键恢复。
+2. **重组 bundle 层**：声明改了还不够，装载行本来就没生成，行级重载无从下手。这时要关掉再打开整个 bundle 层（`setBundleEnabled` false → true），兼容性检查才会重跑。行存在时则走行级重组。
+3. **报告真实结果**：动作返回 `mechanism`（`bundle` / `row`）、`application`，以及事后读回的装载行 `phase` 与 `diagnostic`。放宽声明**不等于**兼容——代码真用了被移除的 API 时，行会 `failed`，卡片如实显示。
+4. **补齐契约字段**：0.3（其实 0.2.3 起）要求 profile 里有图片预算字段，旧版 provider 没有，见上表。
+
+容器与桌面两种部署都按同一套逻辑跑，差别只在「谁来开授权页」：容器里没有浏览器，卡片把授权链接交给**你自己的浏览器**；桌面端本机有浏览器，链接照样能用。补丁落盘前的语法检查优先用 `DSH_NODE_EXECUTABLE`——桌面端 `process.execPath` 是 Electron 本体，拿它跑 `--check` 会把应用启动起来；找不到真正的 node 就跳过检查并如实标注，而不是假装验过。
+
 ## 打补丁的行为
 
 两个补丁改的是**已安装的** `dsh-workbuddy/lib/index.js`，因为这两个值都只在它自己的 bundle 内部构造，外部插件拿不到。
@@ -75,7 +88,7 @@ dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
 - **先验证再落盘**：改写后的内容先写成同目录 `.mjs` 跑 `node --check`，不通过就丢弃，不动线上文件。
 - **备份**：每次改写前复制一份 `lib/index.js.kit-backup-<时间戳>`；卡片上的「恢复备份」只认这种备份，不碰别的脚本留下的 `.orig-*`。
 - **自动重打**：每 2.5 秒比对 `lib/index.js` 的 mtime+size，变了（比如 `pnpm install` 重装、升级插件）就等 1.5 秒去抖后重新打，然后重载那一行。用轮询而不是 `fs.watch`，是因为 pnpm 用 rename 替换文件，`watch` 会跟丢 inode。
-- **版本适配**：锚点对着 `dsh-workbuddy@1.0.23`–`1.0.26` 的产物验证过（CI 会对真实产物跑一遍）。上游修好其中一处后，那个补丁会显示「不匹配」并自动跳过，不影响另一个。
+- **版本适配**：锚点对着 `dsh-workbuddy@1.0.23`–`1.0.26` 的产物验证过（CI 会对真实产物跑一遍）。上游修好其中一处后，那个补丁会显示「已应用」或「不匹配」并自动跳过，不影响其他。`hostContract` 在 1.0.25+ 上本来就已应用。
 
 ## 配置
 
@@ -87,6 +100,7 @@ dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
   config:
     autoRepair: true          # 检测到补丁缺失就自动重打（默认 true）
     autoReload: true          # 打完补丁 / 导入账号后重载 provider（默认 true）
+    relaxEngines: true        # engines.dsh 不匹配时自动放宽（默认 true，每次改写前备份）
     watchIntervalMs: 2500     # 轮询间隔，500–60000
     allowedHosts: []          # 局域网打开 DSH Web 时，卡片要访问的 Host 写在这里
     # pluginDir: /data/dsh/profiles/web/node_modules/dsh-workbuddy   # 一般不用写，默认按 profile 推断
@@ -126,7 +140,7 @@ status 文档**不含任何 token**；只有带 key 的 `export` 动作会返回
 ## 开发
 
 ```sh
-node --test                       # 45 个用例，纯 node:test，零依赖
+node --test                       # 59 个用例，纯 node:test，零依赖
 WORKBUDDY_PRISTINE=/path/to/dsh-workbuddy/lib/index.js node --test   # 对真实产物跑补丁
 node --check client.js            # 浏览器半身语法
 ```
