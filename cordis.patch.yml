@@ -1,0 +1,9 @@
+# The Host half owns the patch engine, the account importer and the two HTTP
+# routes; the browser half draws the card on the dsh-workbuddy bundle page and
+# one row in the model menu. A single row: no other bundle row is needed.
+- insert:
+    - id: workbuddy-kit
+      name: dsh-workbuddy-kit
+      config:
+        autoRepair: true
+        autoReload: true

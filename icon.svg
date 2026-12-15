@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="WorkBuddy Kit">
+  <!-- An account card: the bundle's subject is accounts, not models. -->
+  <rect x="7.5" y="8.5" width="17" height="21" rx="3.5" fill="none" stroke="#4f46e5" stroke-width="2"/>
+  <circle cx="16" cy="16" r="2.6" fill="none" stroke="#4f46e5" stroke-width="2"/>
+  <path d="M16 18.6V22" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+  <!-- The patch badge: the second job, kept small so the silhouette stays one object. -->
+  <circle cx="25.5" cy="25.5" r="6" fill="#65a30d"/>
+  <path d="M22.9 25.6l1.9 1.9 3.4-3.6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

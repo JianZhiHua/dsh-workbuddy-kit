@@ -1,0 +1,66 @@
+{
+  "name": "dsh-workbuddy-kit",
+  "version": "1.0.0",
+  "displayName": "DSH WorkBuddy Kit",
+  "description": "Companion bundle for dsh-workbuddy: import accounts from a JSON export, manage them on the bundle page, keep two known upstream bugs patched, and pick a context-window headroom. Does not replace dsh-workbuddy and needs no build step.",
+  "type": "module",
+  "license": "MIT",
+  "private": false,
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.0-rc.2 <0.4.0-0"
+  },
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check index.js && node --test"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "workbuddy",
+    "workbuddy-ai",
+    "dsh-workbuddy",
+    "multi-account"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JianZhiHua/dsh-workbuddy-kit.git"
+  },
+  "homepage": "https://github.com/JianZhiHua/dsh-workbuddy-kit#readme",
+  "bugs": {
+    "url": "https://github.com/JianZhiHua/dsh-workbuddy-kit/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  }
+}
