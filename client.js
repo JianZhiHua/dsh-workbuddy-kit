@@ -148,6 +148,33 @@ window.__ModuleLoader__.load({
       gatewayRemoveBusy: '正在移除…',
       gatewayRemoveConfirm: '从 profile 的 llm-pi-ai 配置里删除 provider {providerId}？',
       gatewayRemoved: '已移除 provider {providerId}。',
+      settingsNav: 'WorkBuddy 增强包',
+      settingsTitle: 'WorkBuddy 设置（增强包）',
+      settingsStateTitle: '状态',
+      settingsRegionLine: '{region}：{signedIn} · 账号 {count} · {scope}',
+      settingsUnavailable: '读不到 dsh-workbuddy 的状态，下面的控件暂时不可用（provider 被停用、还没加载，或运行在别的模式）。',
+      settingsUnavailableVendor: '内置 provider 当前是 {state}，没有可控制的 provider。',
+      settingsUnavailableGateway: '当前是 buddy-switch 网关模式：DSH 里没有 provider 可配置，账号和配额都在 buddy-switch 里。',
+      settingsModelsTitle: '模型范围与开关',
+      settingsScopeAria: '{region} 模型范围：{scope}',
+      settingsFree: '免费',
+      settingsAll: '全部',
+      settingsEnableAll: '全部启用',
+      settingsDisableAll: '全部禁用',
+      settingsModelsHint: '读不到模型列表。',
+      settingsNoModels: '这个区域没有可显示的模型。',
+      settingsCheckinTitle: '自动签到',
+      settingsCheckinUnsupported: '这个区域不支持自动签到。',
+      settingsConnectTitle: '连通检测',
+      settingsConnect: '检测',
+      settingsConnectBusy: '检测中…',
+      settingsConnectOk: '连通正常。',
+      settingsConnectFailed: '检测失败：{message}',
+      settingsLatency: '延迟 {ms} ms',
+      settingsHeadroomUnavailable: 'provider 没有暴露余量档位（补丁未应用或版本不支持）。',
+      settingsModelAria: '模型 {model}',
+      settingsFooter: '账号导入 / 导出与补丁状态在「插件 → DSH WorkBuddy」的卡片里。',
+      settingsActionFailed: '操作失败：{message}',
       signedIn: '已登录',
       signedOut: '未登录',
       accountsCount: '账号 {count} 个',
@@ -330,6 +357,33 @@ window.__ModuleLoader__.load({
       gatewayRemoveBusy: 'Removing…',
       gatewayRemoveConfirm: 'Delete provider {providerId} from the profile’s llm-pi-ai config?',
       gatewayRemoved: 'Removed provider {providerId}.',
+      settingsNav: 'WorkBuddy Kit',
+      settingsTitle: 'WorkBuddy settings (kit)',
+      settingsStateTitle: 'State',
+      settingsRegionLine: '{region}: {signedIn} · {count} account(s) · {scope}',
+      settingsUnavailable: 'The dsh-workbuddy status is unreachable, so the controls below are disabled (the provider is disabled, not loaded yet, or running in another mode).',
+      settingsUnavailableVendor: 'The bundled provider is {state}, so there is no provider to control.',
+      settingsUnavailableGateway: 'This is buddy-switch gateway mode: no provider runs in DSH, and accounts and quota live in buddy-switch.',
+      settingsModelsTitle: 'Model scope and switches',
+      settingsScopeAria: '{region} model scope: {scope}',
+      settingsFree: 'Free',
+      settingsAll: 'All',
+      settingsEnableAll: 'Enable all',
+      settingsDisableAll: 'Disable all',
+      settingsModelsHint: 'The model list is unavailable.',
+      settingsNoModels: 'This region lists no models.',
+      settingsCheckinTitle: 'Auto check-in',
+      settingsCheckinUnsupported: 'This region does not support auto check-in.',
+      settingsConnectTitle: 'Connectivity check',
+      settingsConnect: 'Check',
+      settingsConnectBusy: 'Checking…',
+      settingsConnectOk: 'Reachable.',
+      settingsConnectFailed: 'Check failed: {message}',
+      settingsLatency: '{ms} ms',
+      settingsHeadroomUnavailable: 'The provider exposes no headroom tier (patch not applied or unsupported version).',
+      settingsModelAria: 'Model {model}',
+      settingsFooter: 'Account import/export and patch status live on the Plugins → DSH WorkBuddy card.',
+      settingsActionFailed: 'The action failed: {message}',
       signedIn: 'Signed in',
       signedOut: 'Signed out',
       accountsCount: '{count} account(s)',
@@ -633,6 +687,9 @@ window.__ModuleLoader__.load({
         color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: '12px', fontWeight: 500,
         cursor: 'pointer', padding: '0 12px'
       },
+      settings: { display: 'flex', flexDirection: 'column', gap: '14px' },
+      // The model list is the only part of the settings page that can be long.
+      modelList: { display: 'flex', flexDirection: 'column', maxHeight: '260px', overflowY: 'auto' },
       menuRow: {
         boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         gap: '8px', minWidth: '100%', minHeight: '34px', padding: '0 8px',
@@ -733,10 +790,10 @@ window.__ModuleLoader__.load({
      *
      * @returns `{ ok, status, error, detail, index, payload }`; never rejects.
      */
-    function postJson(path, keyHeader, key, body) {
+    function postJson(path, keyHeader, key, body, signal) {
       const headers = { 'content-type': 'application/json' };
       if (keyHeader !== null && key !== undefined) headers[keyHeader] = key;
-      return fetch(path, { method: 'POST', credentials: 'same-origin', headers: headers, body: JSON.stringify(body) })
+      return fetch(path, { method: 'POST', credentials: 'same-origin', headers: headers, body: JSON.stringify(body), signal: signal })
         .then(function (response) {
           return response.text().catch(function () { return ''; }).then(function (text) {
             let parsed = null;
@@ -763,13 +820,13 @@ window.__ModuleLoader__.load({
     }
 
     /** POST this kit's action route. */
-    function postKit(key, body) {
-      return postJson(KIT_ACTION_PATH, KIT_KEY_HEADER, key, body);
+    function postKit(key, body, signal) {
+      return postJson(KIT_ACTION_PATH, KIT_KEY_HEADER, key, body, signal);
     }
 
     /** POST the provider's control route. */
-    function postProvider(key, body) {
-      return postJson(PROVIDER_CONTROL_PATH, PROVIDER_KEY_HEADER, key, body);
+    function postProvider(key, body, signal) {
+      return postJson(PROVIDER_CONTROL_PATH, PROVIDER_KEY_HEADER, key, body, signal);
     }
 
     /** One readable failure line for a route error. */
@@ -785,6 +842,45 @@ window.__ModuleLoader__.load({
         if (typeof value === 'string' && value !== '') return value;
       }
       return undefined;
+    }
+
+    /** First finite number among the candidates. */
+    function firstNumber(values) {
+      for (let index = 0; index < values.length; index += 1) {
+        const value = values[index];
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+      }
+      return undefined;
+    }
+
+    /** The localized name of one access mode. */
+    function modeName(t, mode) {
+      if (mode === 'vendor') return t('modeVendor');
+      if (mode === 'gateway') return t('modeGateway');
+      return t('modeCompanion');
+    }
+
+    /**
+     * One line for a `connectivity` answer.
+     *
+     * The provider returns a latency/ok/error shape whose exact fields have
+     * changed between releases, so this reads several plausible names and falls
+     * back to a bounded JSON echo rather than assuming one schema.
+     */
+    function connectivityText(t, payload) {
+      if (!asRecord(payload)) return t('settingsConnectOk');
+      const ok = payload.ok === true || payload.state === 'ok';
+      const latency = firstNumber([payload.latencyMs, payload.latency, payload.ms, payload.elapsedMs]);
+      if (ok) return latency === undefined ? t('settingsConnectOk') : tf(t, 'settingsLatency', { ms: Math.round(latency) });
+      const message = firstText([payload.error, payload.message, payload.detail]);
+      if (message !== undefined) return tf(t, 'settingsConnectFailed', { message: message });
+      let echoed = '';
+      try {
+        echoed = JSON.stringify(payload).slice(0, 160);
+      } catch (error) {
+        echoed = '';
+      }
+      return tf(t, 'settingsConnectFailed', { message: echoed === '' ? '—' : echoed });
     }
 
     /** A plain object (not an array, not null). */
@@ -1076,7 +1172,7 @@ window.__ModuleLoader__.load({
         });
       };
 
-      const modeLabel = mode === 'vendor' ? t('modeVendor') : mode === 'gateway' ? t('modeGateway') : t('modeCompanion');
+      const modeLabel = modeName(t, mode);
       const patches = Array.isArray(vendor.patches) ? vendor.patches.filter(function keep(entry) { return typeof entry === 'string'; }) : [];
       const facts = [tf(t, 'modeFacts', { mode: modeLabel })];
       if (mode === 'vendor') {
@@ -1164,6 +1260,286 @@ window.__ModuleLoader__.load({
       if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
 
       return h('div', { key: 'mode', style: styles.section, 'data-workbuddy-kit-mode': true }, body);
+    }
+
+    /**
+     * The bundle's own Settings page.
+     *
+     * Why it exists: in `vendor` mode this bundle mounts the provider's *host*
+     * half only, and upstream's browser half (which owns the "WorkBuddy" settings
+     * section) is not shipped. The provider then has no settings UI at all, which
+     * reads as "the settings page lost WorkBuddy". In `companion` mode upstream's
+     * section still exists, so this one is a separate entry with its own id and a
+     * label that cannot be confused with theirs.
+     *
+     * It drives exactly the provider's own control route and never touches the
+     * account store: import/export and the patch report stay on the plugin card,
+     * which is the only surface that writes the kit's files. The `close` prop a
+     * section receives is deliberately unused — the footer names the card instead
+     * of navigating away from settings.
+     */
+    function SettingsSection(props) {
+      const t = typeof props.t === 'function' ? props.t : boundCopy();
+      const kit = useJson(KIT_STATUS_PATH, true);
+      const provider = useJson(PROVIDER_STATUS_PATH, true);
+      const kitState = kit[0];
+      const reloadKit = kit[1];
+      const providerState = provider[0];
+      const reloadProvider = provider[1];
+      const [busy, setBusy] = React.useState(null);
+      const [note, setNote] = React.useState(null);
+      const alive = useAlive();
+      // One control request at a time (the buttons disable while busy), so a single
+      // controller is enough to make that request abortable when the page closes.
+      const inFlight = React.useRef(null);
+      React.useEffect(function abortOnUnmount() {
+        return function cleanup() {
+          if (inFlight.current !== null) {
+            inFlight.current.abort();
+            inFlight.current = null;
+          }
+        };
+      }, []);
+
+      const reloadAll = React.useCallback(function reloadAll() {
+        reloadKit();
+        reloadProvider();
+      }, [reloadKit, reloadProvider]);
+
+      const kitData = asRecord(kitState.data) ? kitState.data : null;
+      const providerData = asRecord(providerState.data) ? providerState.data : null;
+      const mode = kitData !== null && asRecord(kitData.kit) && typeof kitData.kit.mode === 'string' ? kitData.kit.mode : 'companion';
+      const vendorState = kitData !== null && asRecord(kitData.vendor) && typeof kitData.vendor.state === 'string' ? kitData.vendor.state : null;
+      const key = providerData !== null && typeof providerData.controlKey === 'string' ? providerData.controlKey : undefined;
+      const regions = providerData !== null && Array.isArray(providerData.regions) ? providerData.regions.filter(asRecord) : [];
+      const available = providerData !== null && key !== undefined;
+      const disabled = !available || busy !== null;
+
+      const regionIdOf = function regionIdOf(region, index) {
+        return asRecord(region) && typeof region.region === 'string' ? region.region : String(index);
+      };
+      const scopeOf = function scopeOf(region) {
+        return asRecord(region) && typeof region.scope === 'string' ? region.scope : 'free';
+      };
+      const modelsOf = function modelsOf(region) {
+        return asRecord(region) && Array.isArray(region.models) ? region.models.filter(asRecord) : [];
+      };
+      const freeIdsOf = function freeIdsOf(region) {
+        return asRecord(region) && Array.isArray(region.freeIds) ? region.freeIds.filter(function keep(entry) { return typeof entry === 'string'; }) : [];
+      };
+      // The scope decides which models a bulk toggle covers: the provider's own
+      // `freeIds` when it reports them, else each model's `free` badge.
+      const inScope = function inScope(region, model) {
+        if (scopeOf(region) !== 'free') return true;
+        const ids = freeIdsOf(region);
+        if (ids.length > 0) return ids.indexOf(String(model.id)) !== -1;
+        return model.free === true;
+      };
+
+      const run = function run(body, id, after) {
+        if (!available || busy !== null) return;
+        setBusy(id);
+        setNote(null);
+        const controller = new AbortController();
+        inFlight.current = controller;
+        postProvider(key, body, controller.signal).then(function finished(result) {
+          if (inFlight.current === controller) inFlight.current = null;
+          if (!alive.current) return;
+          setBusy(null);
+          if (!result.ok) {
+            setNote({ ok: false, text: failureText(t, result, 'settingsActionFailed') });
+            reloadProvider();
+            return;
+          }
+          if (typeof after === 'function') after(result.payload);
+          // Every action rewrites provider state that the status document
+          // reports, so the section re-reads it instead of assuming the write.
+          reloadProvider();
+        });
+      };
+
+      const connect = function connect(region) {
+        run({ action: 'connectivity', region: region }, 'connect:' + region, function shown(payload) {
+          const ok = asRecord(payload) && (payload.ok === true || payload.state === 'ok');
+          setNote({ ok: ok === true, text: connectivityText(t, payload) });
+        });
+      };
+
+      const bulk = function bulk(region, id, enabled) {
+        const models = modelsOf(region).filter(function keep(model) { return inScope(region, model); });
+        if (models.length === 0) return;
+        run({
+          action: 'setModelsEnabled',
+          models: models.map(function idOf(model) { return String(model.id); }),
+          enabled: enabled,
+          region: id
+        }, 'bulk:' + id + (enabled ? ':on' : ':off'));
+      };
+
+      const scopeControl = function scopeControl(region, id, current) {
+        return h('span', { style: styles.segmented }, ['free', 'all'].map(function each(scope) {
+          const active = current === scope;
+          return h('button', {
+            key: 'scope-' + scope, type: 'button',
+            style: disabled ? { ...styles.segment, ...styles.disabled } : active ? styles.segmentActive : styles.segment,
+            'aria-pressed': active,
+            'aria-label': tf(t, 'settingsScopeAria', {
+              region: regionLabel(t, id),
+              scope: scope === 'free' ? t('settingsFree') : t('settingsAll')
+            }),
+            disabled: disabled,
+            onClick: function onClick() {
+              run({ action: 'setScope', scope: scope, region: id }, 'scope:' + id);
+            }
+          }, scope === 'free' ? t('settingsFree') : t('settingsAll'));
+        }));
+      };
+
+      const modelRow = function modelRow(region, id, model) {
+        const modelId = String(model.id);
+        const enabled = model.enabled !== false;
+        const name = typeof model.name === 'string' && model.name !== '' ? model.name : modelId;
+        return h('div', { key: 'model-' + id + '-' + modelId, style: styles.row },
+          h('span', { style: styles.rowTitle }, name,
+            model.free === true ? h('span', { style: styles.facts }, t('settingsFree')) : null),
+          h('button', {
+            type: 'button', role: 'switch',
+            'aria-checked': enabled,
+            'aria-label': tf(t, 'settingsModelAria', { model: name }),
+            style: disabled ? { ...styles.action, ...styles.disabled } : styles.action,
+            disabled: disabled,
+            onClick: function onClick() {
+              run({ action: 'setModelEnabled', model: modelId, enabled: !enabled, region: id }, 'model:' + id + ':' + modelId);
+            }
+          }, enabled ? t('on') : t('off')));
+      };
+
+      const checkinOn = providerData !== null && typeof providerData.autoCheckin === 'boolean'
+        ? providerData.autoCheckin
+        : regions.some(function on(region) { return asRecord(region.checkin) && region.checkin.enabled === true; });
+      const checkinSupported = regions.some(function on(region) { return asRecord(region.checkin) && region.checkin.supported === true; });
+
+      const headroomTier = providerData !== null && typeof providerData.contextWindowHeadroom === 'string' ? providerData.contextWindowHeadroom : null;
+      const headroomReady = headroomTier !== null;
+      const tiers = providerData !== null && Array.isArray(providerData.contextWindowHeadroomTiers)
+        ? providerData.contextWindowHeadroomTiers.filter(function keep(tier) { return HEADROOM_TIERS.indexOf(tier) !== -1; })
+        : [];
+      const headroomTiers = tiers.length > 0 ? tiers : HEADROOM_TIERS;
+
+      // One sentence, not a wall of errors: the reason differs per mode and the
+      // controls below stay visible but disabled so the section keeps its shape.
+      let unavailable = null;
+      if (!available) {
+        if (mode === 'gateway') unavailable = t('settingsUnavailableGateway');
+        else if (mode === 'vendor' && vendorState !== 'mounted') {
+          const stateLabel = vendorState === null ? shownText(null) : vendorStateLabel(t, vendorState);
+          unavailable = tf(t, 'settingsUnavailableVendor', { state: stateLabel });
+        }
+        else unavailable = t('settingsUnavailable');
+      }
+
+      const stateLines = regions.map(function each(region, index) {
+        const id = regionIdOf(region, index);
+        return h('span', { key: 'state-' + id, style: styles.facts },
+          tf(t, 'settingsRegionLine', {
+            region: regionLabel(t, id),
+            signedIn: region.signedIn === true ? t('signedIn') : t('signedOut'),
+            count: Array.isArray(region.accounts) ? region.accounts.length : 0,
+            scope: scopeLabel(t, typeof region.scope === 'string' ? region.scope : undefined)
+          }));
+      });
+
+      const modelBlocks = regions.map(function each(region, index) {
+        const id = regionIdOf(region, index);
+        const models = modelsOf(region);
+        return h('div', { key: 'models-' + id, style: styles.stackedRow },
+          h('div', { style: styles.rowHead },
+            h('span', { style: styles.rowTitle }, regionLabel(t, id)),
+            scopeControl(region, id, scopeOf(region))),
+          models.length === 0
+            ? h('span', { style: styles.hint }, t('settingsNoModels'))
+            : h('div', { style: styles.modelList }, models.map(function row(model) { return modelRow(region, id, model); })),
+          h('div', { style: styles.actions },
+            h('button', {
+              type: 'button', style: styles.action, disabled: disabled,
+              onClick: function onClick() { bulk(region, id, true); }
+            }, t('settingsEnableAll')),
+            h('button', {
+              type: 'button', style: styles.action, disabled: disabled,
+              onClick: function onClick() { bulk(region, id, false); }
+            }, t('settingsDisableAll'))));
+      });
+
+      // Without a provider there are no configured regions, but the two the
+      // provider supports are known, so the check buttons still render disabled
+      // rather than the section collapsing into a single line.
+      const connectIds = regions.length > 0
+        ? regions.map(function idOf(region, index) { return regionIdOf(region, index); })
+        : available ? [] : ['global', 'cn'];
+
+      return h('div', { style: styles.settings, 'data-workbuddy-kit-settings': true },
+        h('div', { style: styles.head },
+          h('h3', { style: styles.title }, t('settingsTitle')),
+          h('span', { style: styles.subtitle }, tf(t, 'modeFacts', { mode: modeName(t, mode) })),
+          h('span', { style: styles.headSpacer },
+            h('button', { type: 'button', style: styles.action, onClick: reloadAll }, t('refresh')))),
+        unavailable === null ? null : h('p', { style: styles.warn, role: 'status' }, unavailable),
+        stateLines.length === 0 ? null : h('div', { style: styles.section },
+          h('span', { key: 'title', style: styles.sectionTitle }, t('settingsStateTitle')),
+          stateLines),
+        h('div', { style: styles.section },
+          h('span', { key: 'title', style: styles.sectionTitle }, t('settingsModelsTitle')),
+          modelBlocks.length === 0
+            ? h('span', { key: 'hint', style: styles.hint }, t('settingsModelsHint'))
+            : h('div', { key: 'rows', style: styles.rows }, modelBlocks)),
+        h('div', { style: styles.section },
+          h('div', { key: 'head', style: styles.head },
+            h('span', { key: 'title', style: styles.sectionTitle }, t('settingsCheckinTitle')),
+            h('button', {
+              key: 'switch', type: 'button', role: 'switch',
+              'aria-checked': checkinOn,
+              style: disabled || !checkinSupported ? { ...styles.action, ...styles.disabled } : styles.action,
+              disabled: disabled || !checkinSupported,
+              onClick: function onClick() {
+                run({ action: 'setAutoCheckin', enabled: !checkinOn }, 'checkin');
+              }
+            }, checkinOn ? t('on') : t('off'))),
+          regions.length > 0 && !checkinSupported
+            ? h('span', { key: 'unsupported', style: styles.hint }, t('settingsCheckinUnsupported'))
+            : null),
+        h('div', { style: styles.section },
+          h('span', { key: 'title', style: styles.sectionTitle }, t('settingsConnectTitle')),
+          h('div', { key: 'actions', style: styles.actions }, connectIds.map(function each(id) {
+            const busyHere = busy === 'connect:' + id;
+            return h('button', {
+              key: 'connect-' + id, type: 'button',
+              style: disabled ? { ...styles.action, ...styles.disabled } : styles.action,
+              disabled: disabled,
+              onClick: function onClick() { connect(id); }
+            }, regionLabel(t, id) + ' · ' + (busyHere ? t('settingsConnectBusy') : t('settingsConnect')));
+          }))),
+        h('div', { style: styles.section },
+          h('span', { key: 'title', style: styles.sectionTitle }, t('headroomTitle')),
+          h('span', { key: 'hint', style: styles.hint }, t('headroomHint')),
+          h('div', { key: 'control', style: styles.actions, role: 'group', 'aria-label': t('headroomTitle') },
+            h('span', { style: styles.segmented }, headroomTiers.map(function each(tier) {
+              const active = headroomTier === tier;
+              return h('button', {
+                key: 'tier-' + tier, type: 'button',
+                style: disabled || !headroomReady ? { ...styles.segment, ...styles.disabled } : active ? styles.segmentActive : styles.segment,
+                'aria-pressed': active,
+                'aria-label': tf(t, 'headroomAria', { percent: tier }),
+                disabled: disabled || !headroomReady,
+                onClick: function onClick() {
+                  run({ action: 'setContextWindowHeadroom', tier: tier }, 'headroom');
+                }
+              }, tf(t, 'headroomOption', { percent: tier }));
+            }))),
+          available && !headroomReady
+            ? h('span', { key: 'unavailable', style: styles.warn }, t('settingsHeadroomUnavailable'))
+            : null),
+        note === null ? null : h('p', { key: 'note', role: 'status', style: note.ok ? styles.ok : styles.error }, note.text),
+        h('span', { key: 'footer', style: styles.hint }, t('settingsFooter')));
     }
 
     /**
@@ -2263,6 +2639,26 @@ window.__ModuleLoader__.load({
           return ctx.slots.register(
             { name: 'conversation.input.model.options', id: 'workbuddy-kit-headroom', order: 40 },
             ModelMenuHeadroom
+          );
+        });
+        // Settings page: the only way to configure the provider in `vendor` mode,
+        // where upstream's browser half is not mounted. The label thunk is re-read
+        // on every projection, so it follows the active locale without
+        // re-registering; `locale: NS` seats `t` on the component the same way the
+        // bundle card gets it.
+        ctx.slots.inject('settings.section', function registerSettings() {
+          const translate = boundCopy();
+          return ctx.slots.register(
+            {
+              name: 'settings.section',
+              id: 'workbuddy-kit',
+              order: 36,
+              label: function label() {
+                return translate('settingsNav');
+              },
+              locale: NS
+            },
+            SettingsSection
           );
         });
       }
