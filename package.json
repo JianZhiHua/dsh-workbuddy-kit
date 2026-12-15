@@ -1,8 +1,8 @@
 {
   "name": "dsh-workbuddy-kit",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "displayName": "DSH WorkBuddy Kit",
-  "description": "Companion bundle for dsh-workbuddy: import accounts from a JSON export, keep the provider loadable on newer Harness releases (engines.dsh + the 0.3 profile fields), and keep two known upstream bugs patched. Works in a container and on the desktop build; no build step, no runtime dependencies.",
+  "description": "WorkBuddy for DeepSeek Harness, self-contained: bundles the provider (MIT, patched for current Harness releases), imports accounts from a JSON export, manages them on the plugin page, and needs no separate dsh-workbuddy install. Works in a container and on the desktop build; no build step, no runtime dependencies.",
   "type": "module",
   "license": "MIT",
   "private": false,
@@ -21,6 +21,7 @@
     "index.js",
     "client.js",
     "lib",
+    "vendor",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
@@ -63,5 +64,17 @@
         "@deepseek-ai/dsh-client-ui-plugin-manager"
       ]
     }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.2",
+    "@deepseek-ai/dsh-atomic-write": ">=0.2.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-attachment": ">=0.2.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-home-paths": ">=0.2.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-host-webserver": ">=0.2.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.2.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-settings": ">=0.2.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/schemastery": "^3.18.2",
+    "@earendil-works/pi-ai": "^0.87.1 || ^1.1.0"
   }
 }
