@@ -2,6 +2,24 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.2.2] - 2026-12-15
+
+en: The Settings section gains the account surface it was missing — sign-in, accounts, balances, import/export — and logout.
+
+### 修复
+
+- **设置节缺了账号面**（用户反馈：「对比 dsh-workbuddy 的设置内容少了 没有登录 导入这些」）：设置节此前只做了 provider 配置类（模型范围/开关/签到/连通/余量），账号类留在插件页卡片。现在设置节按卡片同样的顺序补回 **登录/登出 → 账号 → 导入 → 导出**，复用卡片已有的四个组件而不是另写一套，行为不会两处漂移。
+
+### 新增
+
+- **登出**：按区（provider `logout` 动作），带确认——它会删掉该区的凭据文件，确认文案如实说明这一点，而不是含糊说"无法使用"。
+- **余额/积分**：provider 状态本来带着 `credits.total` 与每个包的 `remain/expiresAt`，此前一处都没渲染。现在账号行显示「余额 N」，并在有 remain>0 且 72 小时内到期的包时提示「{日期} 到期，剩 N」（包名放 title）。卡片与设置节共用账号组件，两边同时生效。
+- 设置节在 `gateway` 模式下仍隐藏账号面（账号在 buddy-switch 里）；provider 不可达时只禁用依赖它的控件，导入/导出等写本插件存储的操作不受影响。
+
+### 说明
+
+- 测试仍是 72 个用例（客户端 4 个断言覆盖三处槽位、字典键对齐、组件可渲染、路由与不落盘 key）；CI 照旧拉真实 v1.0.26 产物跑全量。
+
 ## [1.2.1] - 2026-12-15
 
 en: The Settings page gets a WorkBuddy section again — vendor mode does not ship upstream's browser half.
