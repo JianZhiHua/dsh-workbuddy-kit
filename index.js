@@ -26,7 +26,13 @@ import { resolveDshHome, resolvePluginDir, resolveRuntimeVersion } from './lib/p
 import { applyTransforms, inspectBundle, installedRequirements, restoreBundle, fileStamp } from './lib/patch.mjs'
 import { describeCompatibility } from './lib/compat.mjs'
 import { summarizeAccounts, exportAccounts, importEntries, ImportError } from './lib/accounts.mjs'
-import { reloadProviderRow } from './lib/reload.mjs'
+import {
+  inspectManifest,
+  manifestStamp,
+  relaxEngines,
+  restoreManifest
+} from './lib/manifest.mjs'
+import { providerRowStatus, reloadProviderRow } from './lib/reload.mjs'
 import {
   DEFAULT_BODY_LIMIT,
   mintControlKey,
@@ -85,6 +91,14 @@ export function normalizeConfig(raw) {
   return {
     autoRepair: source.autoRepair !== false,
     autoReload: source.autoReload !== false,
+    /**
+     * Whether an unmet `engines.dsh` is widened automatically.
+     *
+     * On by default: a dormant provider is the failure this bundle exists to fix,
+     * and the edit is reversible (a manifest backup is kept, and the card restores
+     * it). Turn it off to make the change an explicit click instead.
+     */
+    relaxEngines: source.relaxEngines !== false,
     watchIntervalMs: clampInt(source.watchIntervalMs, 2500, 500, 60000),
     bodyLimitBytes: clampInt(source.bodyLimitBytes, DEFAULT_BODY_LIMIT, 64 * 1024, 4 * 1024 * 1024),
     pluginDir: typeof source.pluginDir === 'string' ? source.pluginDir : '',
@@ -121,7 +135,16 @@ export function apply(ctx, config) {
   const kit = { version: kitVersion(), startedAt: new Date().toISOString() }
   const controlKey = mintControlKey()
   /** Last reload outcome, so the card can show what actually happened. */
-  const lastReload = { at: null, ok: null, entryId: null, application: null, detail: null }
+  const lastReload = { at: null, ok: null, mechanism: null, entryId: null, application: null, detail: null }
+  /**
+   * The provider row as the loader reported it after the last reload.
+   *
+   * Read lazily on the first status request and refreshed by every reload: asking
+   * the plugin manager on every poll would be one list call per card render.
+   */
+  const lastRow = { status: null }
+  /** Cache for {@link currentRow}: the card polls status, the loader is not queried per poll. */
+  const rowCache = { at: 0, value: null }
 
   const log = (message) => {
     try {
@@ -152,9 +175,28 @@ export function apply(ctx, config) {
     }
     const result = await reloadProviderRow(ctx.get('pluginManager'), { packageName: 'dsh-workbuddy' })
     Object.assign(lastReload, { at: new Date().toISOString(), ...result })
+    if (result.row !== undefined) {
+      lastRow.status = result.row
+      rowCache.at = Date.now()
+      rowCache.value = result.row
+    }
     if (result.ok) log(`reloaded dsh-workbuddy after ${reason}`)
     else warn(`reloading dsh-workbuddy after ${reason} failed: ${result.detail ?? 'unknown reason'}`)
     return result
+  }
+
+  /**
+   * The provider row's live status, cached briefly.
+   *
+   * @returns the row status; never throws.
+   */
+  const currentRow = async () => {
+    if (rowCache.value !== null && Date.now() - rowCache.at < 5000) return rowCache.value
+    const status = await providerRowStatus(ctx.get('pluginManager'), 'dsh-workbuddy')
+    rowCache.at = Date.now()
+    rowCache.value = status
+    lastRow.status = status
+    return status
   }
 
   /**
@@ -170,37 +212,89 @@ export function apply(ctx, config) {
       warn(`no dsh-workbuddy bundle at ${report.file}; nothing to patch`)
       return { ok: false, detail: 'dsh-workbuddy is not installed', report }
     }
-    const pending = report.transforms.filter((entry) => entry.state === 'ready')
-    if (pending.length === 0) {
-      const blocked = report.transforms.filter((entry) => entry.state === 'unsupported')
-      if (blocked.length > 0) {
-        log(
-          `no patch applied: ${blocked
-            .map((entry) => `${entry.id} (${entry.problems.map((problem) => `${problem.label}×${problem.count}`).join(', ')})`)
-            .join('; ')}`
-        )
+
+    // The manifest comes first: an unmet `engines.dsh` means the loader never
+    // contributed a row, so a bundle that is merely "found on disk" is not
+    // installed as far as the Harness is concerned — recomposing later with an
+    // edited manifest is what makes the row appear at all.
+    const runtime = resolveRuntimeVersion()
+    const manifest = inspectManifest(pluginDir, runtime)
+    let manifestChange
+    if (manifest.found && manifest.satisfied === false) {
+      if (settings.relaxEngines || options.force === true) {
+        log(`widening engines.dsh after ${reason}: ${manifest.engines} does not accept ${runtime}`)
+        manifestChange = await relaxEngines(pluginDir, { runtime })
+      } else {
+        log(`engines.dsh ${manifest.engines} does not accept ${runtime}; relaxEngines is off, leaving it alone`)
       }
-      return { ok: true, changed: false, applied: [], report }
+    }
+
+    const pending = report.transforms.filter((entry) => entry.state === 'ready')
+    const blocked = report.transforms.filter((entry) => entry.state === 'unsupported')
+    if (blocked.length > 0) {
+      log(
+        `no patch applied to: ${blocked
+          .map((entry) => `${entry.id} (${entry.problems.map((problem) => `${problem.label}×${problem.count}`).join(', ')})`)
+          .join('; ')}`
+      )
+    }
+    if (pending.length === 0) {
+      // Nothing to patch, but a manifest edit still has to be made live: the row
+      // only exists after the layer is recomposed against the new range.
+      const reload = manifestChange?.changed === true ? await reloadProvider('relaxing engines.dsh') : undefined
+      return {
+        ok: true,
+        changed: manifestChange?.changed === true,
+        applied: [],
+        manifest: manifestChange,
+        reload,
+        report
+      }
     }
     if (!settings.autoRepair && options.force !== true) {
       log(`dsh-workbuddy is missing ${pending.map((entry) => entry.id).join(', ')}; autoRepair is off, leaving it alone`)
-      return { ok: false, changed: false, detail: 'autoRepair is off in this row’s config', report }
+      return {
+        ok: false,
+        changed: manifestChange?.changed === true,
+        detail: 'autoRepair is off in this row’s config',
+        manifest: manifestChange,
+        report
+      }
     }
     log(`applying ${pending.map((entry) => entry.id).join(', ')} after ${reason}`)
-    const applied = await applyTransforms(pluginDir)
-    const reload = applied.changed ? await reloadProvider('patching the bundle') : undefined
-    return { ok: true, ...applied, reload, report: inspectBundle(pluginDir) }
+    // A refused patch must not discard what already succeeded: the manifest edit is
+    // committed and reported, and the transform failure rides along as a detail.
+    let applied = { changed: false, applied: [], skipped: [], error: undefined }
+    try {
+      applied = await applyTransforms(pluginDir)
+    } catch (error) {
+      applied = { changed: false, applied: [], skipped: [], error: safeMessage(error) }
+      warn(`patching failed: ${safeMessage(error)}`)
+    }
+    const reload =
+      applied.changed || manifestChange?.changed === true ? await reloadProvider('patching the bundle') : undefined
+    return {
+      ok: applied.error === undefined,
+      ...applied,
+      manifest: manifestChange,
+      reload,
+      report: inspectBundle(pluginDir)
+    }
   }
 
   /** Build the status document the card renders. */
-  const statusDocument = () => {
+  const statusDocument = (rowStatus) => {
     const { pluginDir, home } = locations()
     const report = inspectBundle(pluginDir)
+    const runtimeVersion = resolveRuntimeVersion()
+    const manifest = inspectManifest(pluginDir, runtimeVersion)
+    const liveRow = rowStatus ?? lastRow.status ?? { present: null, entryId: null, phase: null, diagnostic: null, enabled: null }
     return {
       kit: { name, version: kit.version, startedAt: kit.startedAt, home, pluginDir },
       config: {
         autoRepair: settings.autoRepair,
         autoReload: settings.autoReload,
+        relaxEngines: settings.relaxEngines,
         watchIntervalMs: settings.watchIntervalMs,
         allowedHosts: settings.allowedHosts
       },
@@ -216,9 +310,15 @@ export function apply(ctx, config) {
         // Reporting the verdict here is what turns that into a sentence the card
         // can show, instead of an empty account list.
         compat: describeCompatibility({
-          runtime: resolveRuntimeVersion(),
+          runtime: runtimeVersion,
           requirements: installedRequirements(pluginDir)
-        })
+        }),
+        // What the declaration says, and what the loader actually did with it.
+        manifest,
+        // The row's live phase: `active` is the only value that means the provider
+        // is serving. A successful patch that leaves the row `failed` is not a fix,
+        // so the card shows both.
+        row: liveRow
       },
       accounts: summarizeAccounts(home),
       reload: { ...lastReload },
@@ -233,7 +333,7 @@ export function apply(ctx, config) {
     const disposeStatus = ctx.webServer.register({
       kind: 'exact',
       path: STATUS_PATH,
-      handler: (request, response) => {
+      handler: async (request, response) => {
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           sendJson(response, 405, { error: 'method not allowed' })
           return
@@ -243,7 +343,7 @@ export function apply(ctx, config) {
           return
         }
         try {
-          sendJson(response, 200, statusDocument())
+          sendJson(response, 200, statusDocument(await currentRow()))
         } catch (error) {
           sendJson(response, 500, { error: safeMessage(error) })
         }
@@ -327,29 +427,49 @@ export function apply(ctx, config) {
         const { pluginDir } = locations()
         const restored = await restoreBundle(pluginDir)
         const reload = await reloadProvider('restoring a backup')
-        return { ok: true, action, restored, reload, status: statusDocument() }
+        return { ok: true, action, restored, reload, status: statusDocument(await currentRow()) }
+      }
+      case 'compat': {
+        // Widening `engines.dsh` is a declaration change, not a code change: the
+        // provider may still fail on a real API break, which is why the reply
+        // carries the row's phase instead of a bare "ok".
+        const { pluginDir } = locations()
+        const runtime = resolveRuntimeVersion()
+        const before = inspectManifest(pluginDir, runtime)
+        const relaxed = before.satisfied === false ? await relaxEngines(pluginDir, { runtime }) : { changed: false, engines: before.engines }
+        const reload = await reloadProvider('relaxing engines.dsh')
+        return { ok: true, action, relaxed, reload, status: statusDocument(await currentRow()) }
+      }
+      case 'restoreManifest': {
+        const { pluginDir } = locations()
+        const restored = await restoreManifest(pluginDir)
+        const reload = await reloadProvider('restoring the manifest backup')
+        return { ok: true, action, restored, reload, status: statusDocument(await currentRow()) }
       }
       case 'reload': {
         const reload = await reloadProvider('an explicit request')
-        return { ok: reload.ok !== false, action, reload, status: statusDocument() }
+        return { ok: reload.ok !== false, action, reload, status: statusDocument(await currentRow()) }
       }
       case 'status':
-        return { ok: true, action, status: statusDocument() }
+        return { ok: true, action, status: statusDocument(await currentRow()) }
       default:
         return { ok: false, error: 'unknown-action', detail: `unknown action “${action}”` }
     }
   }
 
   // -------------------------------------------------------------------------
-  // Watcher: a reinstall rewrites lib/index.js wholesale and every patch with it.
+  // Watcher: a reinstall rewrites lib/index.js wholesale and every patch with it,
+  // and it rewrites package.json too — which is where the engines range lives.
+  // Both stamps are watched through one combined value.
   // -------------------------------------------------------------------------
   ctx.effect(() => {
     const { pluginDir } = locations()
-    let lastStamp = fileStamp(pluginDir)
+    const stampOf = () => fileStamp(pluginDir) + manifestStamp(pluginDir) * 31
+    let lastStamp = stampOf()
     let timer = null
     let busy = false
     const interval = setInterval(() => {
-      const stamp = fileStamp(pluginDir)
+      const stamp = stampOf()
       if (stamp === lastStamp) return
       lastStamp = stamp
       if (timer !== null) clearTimeout(timer)
@@ -363,7 +483,7 @@ export function apply(ctx, config) {
           .catch((error) => warn(`repair threw: ${safeMessage(error)}`))
           .finally(() => {
             busy = false
-            lastStamp = fileStamp(pluginDir)
+            lastStamp = stampOf()
           })
       }, REPAIR_DEBOUNCE_MS)
     }, settings.watchIntervalMs)
@@ -383,6 +503,6 @@ export function apply(ctx, config) {
   }, 'workbuddy-kit: bundle watcher')
 
   log(
-    `ready (v${kit.version}); patches ${settings.autoRepair ? 'auto-apply' : 'manual'}, reloads ${settings.autoReload ? 'automatic' : 'manual'}`
+    `ready (v${kit.version}); patches ${settings.autoRepair ? 'auto-apply' : 'manual'}, engines ${settings.relaxEngines ? 'auto-relax' : 'manual'}, reloads ${settings.autoReload ? 'automatic' : 'manual'}`
   )
 }
