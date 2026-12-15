@@ -63,16 +63,32 @@ function fakeContext(options = {}) {
 }
 
 /** A fake `pluginManager` that records reload requests. */
-function fakePluginManager() {
+const PROVIDER_ROW = { entryId: 'llm-workbuddy', moduleName: 'dsh-workbuddy', enabled: true, fiberPhase: 'active', patchId: 'llm-workbuddy' }
+
+/**
+ * A fake `pluginManager` that can model a blocked bundle.
+ *
+ * With `blocked`, no row exists until the bundle layer is recomposed — which is
+ * exactly what an unmet `engines.dsh` looks like from the loader's side, and the
+ * reason a row-level reload can never fix it.
+ */
+function fakePluginManager(options = {}) {
   const calls = []
+  let rows = options.blocked === true ? [] : [PROVIDER_ROW]
   return {
     calls,
+    rows: () => rows,
     async listPlugins() {
-      return [{ entryId: 'llm-workbuddy', moduleName: 'dsh-workbuddy', enabled: true, fiberPhase: 'active' }]
+      return rows
     },
     async setPluginEnabled(entryId, enabled) {
-      calls.push({ entryId, enabled })
+      calls.push({ kind: 'plugin', entryId, enabled })
       return { changed: true, application: 'applied', stage: 'enable', target: entryId, enabled }
+    },
+    async setBundleEnabled(name, enabled) {
+      calls.push({ kind: 'bundle', name, enabled })
+      rows = enabled ? [PROVIDER_ROW] : []
+      return { changed: true, application: 'applied', stage: 'enable', target: name, enabled }
     }
   }
 }
@@ -108,8 +124,13 @@ function response() {
 /** Start the plugin against a fresh provider package and home. */
 async function start(options = {}) {
   const pluginDir = options.pluginDir ?? (await makeProviderPackage(options.patched ?? false))
+  if (options.engines !== undefined) {
+    const manifest = JSON.parse(await readFile(join(pluginDir, 'package.json'), 'utf8'))
+    manifest.engines = { dsh: options.engines }
+    await writeFile(join(pluginDir, 'package.json'), JSON.stringify(manifest, null, 2))
+  }
   const home = await mkdtemp(join(tmpdir(), 'wbkit-home-'))
-  const pluginManager = fakePluginManager()
+  const pluginManager = fakePluginManager({ blocked: options.blocked === true })
   const fake = fakeContext({ pluginManager })
   apply(fake.ctx, {
     autoRepair: false,
@@ -139,11 +160,16 @@ test('the status route reports the installed bundle, its transforms and a key', 
   const before = await readStatus(context.statusHandler)
   assert.equal(before.provider.found, true)
   assert.equal(before.provider.version, '1.2.3')
-  assert.deepEqual(before.provider.transforms.map((entry) => entry.state), ['ready', 'ready'])
+  assert.deepEqual(
+    before.provider.transforms.map((entry) => entry.state),
+    ['ready', 'ready', 'ready'],
+    'the synthetic bundle carries every anchor of every transform'
+  )
   assert.equal(typeof before.key, 'string')
   assert.ok(before.key.length >= 32)
   assert.deepEqual(before.accounts.map((entry) => entry.region), ['global', 'cn'])
   assert.equal(before.config.autoRepair, false)
+  assert.equal(before.config.relaxEngines, true)
   // The compatibility verdict is always present; the fake package declares no
   // `engines.dsh`, so the answer is "cannot tell" rather than a guess.
   assert.deepEqual(Object.keys(before.provider.compat).sort(), ['engines', 'runtime', 'satisfied'])
@@ -160,7 +186,9 @@ test('the patch action applies both transforms to a real bundle and reloads the 
   await writeFile(join(pluginDir, 'package.json'), JSON.stringify({ name: 'dsh-workbuddy', version: '1.0.26' }))
   const context = await start({ pluginDir })
   const before = await readStatus(context.statusHandler)
-  assert.deepEqual(before.provider.transforms.map((entry) => entry.state), ['ready', 'ready'])
+  // 1.0.26 already carries the hostContract fix (upstream 1.0.25), so only the two
+  // transforms it predates are pending on that build.
+  assert.deepEqual(before.provider.transforms.map((entry) => entry.state), ['ready', 'ready', 'applied'])
 
   const res = response()
   await context.actionHandler(
@@ -173,10 +201,10 @@ test('the patch action applies both transforms to a real bundle and reloads the 
   assert.deepEqual(payload.applied, ['contextHeadroom', 'outputCap'])
   assert.equal(payload.reload.ok, true)
   assert.equal(payload.reload.entryId, 'llm-workbuddy')
-  assert.deepEqual(context.pluginManager.calls, [{ entryId: 'llm-workbuddy', enabled: true }])
+  assert.deepEqual(context.pluginManager.calls, [{ kind: 'plugin', entryId: 'llm-workbuddy', enabled: true }])
 
   const after = await readStatus(context.statusHandler)
-  assert.deepEqual(after.provider.transforms.map((entry) => entry.state), ['applied', 'applied'])
+  assert.deepEqual(after.provider.transforms.map((entry) => entry.state), ['applied', 'applied', 'applied'])
   assert.equal(after.provider.backups, 1)
 })
 
@@ -307,7 +335,7 @@ test('a missing provider package is reported without throwing', async () => {
   const context = await start({ pluginDir: empty })
   const status = await readStatus(context.statusHandler)
   assert.equal(status.provider.found, false)
-  assert.deepEqual(status.provider.transforms.map((entry) => entry.state), ['missing', 'missing'])
+  assert.deepEqual(status.provider.transforms.map((entry) => entry.state), ['missing', 'missing', 'missing'])
   const res = response()
   await context.actionHandler(request({ method: 'POST', headers: { 'x-workbuddy-kit-key': status.key }, body: { action: 'patch' } }), res)
   assert.equal(res.json().ok, false)
@@ -317,6 +345,7 @@ test('config normalization clamps and defaults', () => {
   assert.deepEqual(normalizeConfig(undefined), {
     autoRepair: true,
     autoReload: true,
+    relaxEngines: true,
     watchIntervalMs: 2500,
     bodyLimitBytes: 512 * 1024,
     pluginDir: '',
@@ -328,4 +357,64 @@ test('config normalization clamps and defaults', () => {
   assert.equal(clamped.bodyLimitBytes, 64 * 1024)
   assert.deepEqual(clamped.allowedHosts, [' a '])
   assert.equal(normalizeConfig({ autoRepair: false, autoReload: false }).autoRepair, false)
+  assert.equal(normalizeConfig({ relaxEngines: false }).relaxEngines, false)
+})
+
+const PROVIDER_RANGE = '>=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.1 <0.3.0-0'
+
+test('an unmet engines.dsh is reported, and the compat action makes the row appear', async () => {
+  const context = await start({ engines: PROVIDER_RANGE, blocked: true })
+  const before = await readStatus(context.statusHandler)
+  assert.equal(before.provider.manifest.engines, PROVIDER_RANGE)
+  assert.equal(before.provider.manifest.satisfied, false, 'the fake runtime satisfies the widened range but not this one')
+  assert.equal(before.provider.row.present, false)
+  assert.equal(context.pluginManager.rows().length, 0)
+
+  const res = response()
+  await context.actionHandler(
+    request({ method: 'POST', headers: { 'x-workbuddy-kit-key': before.key }, body: { action: 'compat' } }),
+    res
+  )
+  assert.equal(res.statusCode, 200)
+  const payload = res.json()
+  assert.equal(payload.relaxed.changed, true)
+  assert.equal(payload.reload.mechanism, 'bundle', 'a blocked bundle has no row, so the layer is recomposed')
+  assert.equal(payload.reload.row.present, true)
+  assert.deepEqual(
+    context.pluginManager.calls.map((call) => (call.kind === 'bundle' ? `bundle:${String(call.enabled)}` : `plugin:${String(call.enabled)}`)),
+    ['bundle:false', 'bundle:true']
+  )
+
+  const after = await readStatus(context.statusHandler)
+  assert.equal(after.provider.manifest.satisfied, true)
+  assert.equal(after.provider.row.phase, 'active')
+})
+
+test('the manifest restore action undoes the widened range', async () => {
+  const context = await start({ engines: PROVIDER_RANGE, blocked: true })
+  const { key } = await readStatus(context.statusHandler)
+  await context.actionHandler(request({ method: 'POST', headers: { 'x-workbuddy-kit-key': key }, body: { action: 'compat' } }), response())
+
+  const manifestAfterCompat = JSON.parse(await readFile(join(context.pluginDir, 'package.json'), 'utf8'))
+  assert.equal(manifestAfterCompat.engines.dsh, '>=0.2.0-rc.2 <0.4.0-0 || >=0.2.1-rc.1 <0.4.0-0')
+
+  const res = response()
+  await context.actionHandler(request({ method: 'POST', headers: { 'x-workbuddy-kit-key': key }, body: { action: 'restoreManifest' } }), res)
+  assert.equal(res.json().ok, true)
+  const restored = JSON.parse(await readFile(join(context.pluginDir, 'package.json'), 'utf8'))
+  assert.equal(restored.engines.dsh, PROVIDER_RANGE)
+})
+
+test('the patch action also relaxes an unmet engines range', async () => {
+  // A package whose transforms are already in place: the only remaining work is
+  // the manifest, which is what this case is about.
+  const context = await start({ engines: PROVIDER_RANGE, blocked: true, patched: true })
+  const { key } = await readStatus(context.statusHandler)
+  const res = response()
+  await context.actionHandler(request({ method: 'POST', headers: { 'x-workbuddy-kit-key': key }, body: { action: 'patch' } }), res)
+  const payload = res.json()
+  assert.equal(payload.manifest.changed, true)
+  assert.equal(payload.reload.mechanism, 'bundle')
+  const manifest = JSON.parse(await readFile(join(context.pluginDir, 'package.json'), 'utf8'))
+  assert.match(manifest.engines.dsh, /<0\.4\.0-0/)
 })

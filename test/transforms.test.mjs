@@ -88,7 +88,9 @@ test('the real bundle accepts both transforms and the result parses', { skip: sk
   assert.equal(before.found, true)
   assert.deepEqual(
     before.transforms.map((entry) => entry.state),
-    ['ready', 'ready'],
+    // 1.0.26 already carries the hostContract fix (upstream 1.0.25), so only the
+    // two transforms it predates are pending there.
+    ['ready', 'ready', 'applied'],
     `anchors not found: ${before.transforms
       .flatMap((entry) => entry.problems.map((problem) => `${entry.id}/${problem.label}×${problem.count}`))
       .join(', ')}`
@@ -98,7 +100,7 @@ test('the real bundle accepts both transforms and the result parses', { skip: sk
   assert.deepEqual(applied.applied, ['contextHeadroom', 'outputCap'])
 
   const after = inspectBundle(packageDir)
-  assert.deepEqual(after.transforms.map((entry) => entry.state), ['applied', 'applied'])
+  assert.deepEqual(after.transforms.map((entry) => entry.state), ['applied', 'applied', 'applied'])
   assert.ok(after.bytes > before.bytes)
 
   const source = await readFile(join(packageDir, 'lib', 'index.js'), 'utf8')

@@ -58,7 +58,7 @@ test('reports a pristine bundle as ready, then as applied', async () => {
   const before = inspectBundle(dir, { transforms: [dummy, second] })
   assert.equal(before.found, true)
   assert.equal(before.version, '9.9.9')
-  assert.deepEqual(before.transforms.map((entry) => entry.state), ['ready', 'ready'])
+  assert.deepEqual(before.transforms.map((entry) => entry.state), ['ready', 'ready'])  // dummy + second
 
   const result = await applyTransforms(dir, { transforms: [dummy, second] })
   assert.equal(result.changed, true)
@@ -124,8 +124,14 @@ test('a missing bundle is reported, not thrown', async () => {
   await assert.rejects(() => applyTransforms(empty, { transforms: [dummy] }), /no bundle/)
 })
 
-test('the registry names two transforms with distinct markers', () => {
-  assert.equal(TRANSFORMS.length, 2)
-  assert.deepEqual(TRANSFORMS.map((transform) => transform.id), ['contextHeadroom', 'outputCap'])
-  assert.equal(new Set(TRANSFORMS.map((transform) => transform.marker)).size, 2)
+test('the registry lists each transform once, with a distinct marker', () => {
+  assert.deepEqual(
+    TRANSFORMS.map((transform) => transform.id),
+    ['contextHeadroom', 'outputCap', 'hostContract']
+  )
+  assert.equal(new Set(TRANSFORMS.map((transform) => transform.marker)).size, TRANSFORMS.length)
+  for (const transform of TRANSFORMS) {
+    assert.ok(Object.keys(transform.anchors).length > 0, `${transform.id} needs anchors`)
+    assert.equal(typeof transform.apply, 'function')
+  }
 })
