@@ -362,7 +362,11 @@ test('config normalization clamps and defaults', () => {
 
 const PROVIDER_RANGE = '>=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.1 <0.3.0-0'
 
-test('an unmet engines.dsh is reported, and the compat action makes the row appear', async () => {
+test('an unmet engines.dsh is reported, and the compat action makes the row appear', async (t) => {
+  // The compatibility verdict needs a running version; a checkout has none in its
+  // environment, so the case pins one and restores it.
+  process.env.DSH_VERSION = '0.3.0-rc.2'
+  t.after(() => { delete process.env.DSH_VERSION })
   const context = await start({ engines: PROVIDER_RANGE, blocked: true })
   const before = await readStatus(context.statusHandler)
   assert.equal(before.provider.manifest.engines, PROVIDER_RANGE)
@@ -390,7 +394,9 @@ test('an unmet engines.dsh is reported, and the compat action makes the row appe
   assert.equal(after.provider.row.phase, 'active')
 })
 
-test('the manifest restore action undoes the widened range', async () => {
+test('the manifest restore action undoes the widened range', async (t) => {
+  process.env.DSH_VERSION = '0.3.0-rc.2'
+  t.after(() => { delete process.env.DSH_VERSION })
   const context = await start({ engines: PROVIDER_RANGE, blocked: true })
   const { key } = await readStatus(context.statusHandler)
   await context.actionHandler(request({ method: 'POST', headers: { 'x-workbuddy-kit-key': key }, body: { action: 'compat' } }), response())
@@ -405,7 +411,9 @@ test('the manifest restore action undoes the widened range', async () => {
   assert.equal(restored.engines.dsh, PROVIDER_RANGE)
 })
 
-test('the patch action also relaxes an unmet engines range', async () => {
+test('the patch action also relaxes an unmet engines range', async (t) => {
+  process.env.DSH_VERSION = '0.3.0-rc.2'
+  t.after(() => { delete process.env.DSH_VERSION })
   // A package whose transforms are already in place: the only remaining work is
   // the manifest, which is what this case is about.
   const context = await start({ engines: PROVIDER_RANGE, blocked: true, patched: true })
