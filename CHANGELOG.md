@@ -2,6 +2,26 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.2.1] - 2026-12-15
+
+en: The Settings page gets a WorkBuddy section again — vendor mode does not ship upstream's browser half.
+
+### 新增
+
+- **设置节「WorkBuddy 增强包」**（`settings.section`，id `workbuddy-kit`，order 36，与上游 companion 模式的 `workbuddy-ai` 并存不冲突）：
+  - 状态行：当前 mode + 每区登录态 / 账号数 / 模型范围
+  - 模型范围 free/all（`setScope`）、逐模型开关（`setModelEnabled`）、全部启用/禁用（`setModelsEnabled`，按当前 scope 过滤）
+  - 自动签到（`setAutoCheckin`）
+  - 连通检测（`connectivity`，按区）
+  - 上下文余量 0/5/10（`setContextWindowHeadroom`）
+  - provider 不可达时整节降级为一句说明 + 禁用控件，只留刷新可恢复
+- 每次动作后重读 provider 状态；本节的控制请求也可中断（离开页面即 abort）。
+
+### 说明
+
+- 为什么需要它：`vendor` 模式只搬了上游的宿主半身，浏览器半身（设置页那节、签到通知）不在本包内——一个包的 `dsh.client` 只有一个入口，本包入口是我们的卡片，所以设置节必须自己注册。
+- 测试：仍是 72 个用例；客户端注册断言从两条槽位扩到三条，并钉住设置节的 id/order/locale。
+
 ## [1.2.0] - 2026-12-15
 
 en: Self-contained by default, plus a gateway mode that hands the upstream quirks to a maintained project.

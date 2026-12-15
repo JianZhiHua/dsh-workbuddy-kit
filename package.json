@@ -1,8 +1,8 @@
 {
   "name": "dsh-workbuddy-kit",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "displayName": "DSH WorkBuddy Kit",
-  "description": "WorkBuddy for DeepSeek Harness, self-contained: bundles the provider (MIT, patched for current Harness releases), imports accounts from a JSON export, manages them on the plugin page, and needs no separate dsh-workbuddy install. Works in a container and on the desktop build; no build step, no runtime dependencies.",
+  "description": "WorkBuddy for DeepSeek Harness, self-contained: bundles the provider (MIT, patched for current Harness releases), imports accounts from a JSON export, manages them on the plugin page, and registers its own Settings section for model scope, per-model switches, check-in and connectivity. Works in a container and on the desktop build; no build step, no runtime dependencies.",
   "type": "module",
   "license": "MIT",
   "private": false,
