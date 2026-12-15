@@ -53,7 +53,12 @@ function fakeContext(options = {}) {
       },
       get(name) {
         if (name === 'pluginManager') return options.pluginManager
+        if (name === 'configEditor') return options.configEditor
+        if (name === 'credentials') return options.credentials
         return undefined
+      },
+      plugin(module) {
+        options.mounted?.push(module)
       }
     },
     dispose() {
@@ -131,7 +136,12 @@ async function start(options = {}) {
   }
   const home = await mkdtemp(join(tmpdir(), 'wbkit-home-'))
   const pluginManager = fakePluginManager({ blocked: options.blocked === true })
-  const fake = fakeContext({ pluginManager })
+  const fake = fakeContext({
+    pluginManager,
+    configEditor: options.configEditor,
+    credentials: options.credentials,
+    mounted: options.mounted
+  })
   apply(fake.ctx, {
     autoRepair: false,
     autoReload: true,
@@ -346,6 +356,8 @@ test('config normalization clamps and defaults', () => {
     autoRepair: true,
     autoReload: true,
     relaxEngines: true,
+    mode: 'companion',
+    provider: {},
     watchIntervalMs: 2500,
     bodyLimitBytes: 512 * 1024,
     pluginDir: '',
@@ -425,4 +437,91 @@ test('the patch action also relaxes an unmet engines range', async (t) => {
   assert.equal(payload.reload.mechanism, 'bundle')
   const manifest = JSON.parse(await readFile(join(context.pluginDir, 'package.json'), 'utf8'))
   assert.match(manifest.engines.dsh, /<0\.4\.0-0/)
+})
+
+test('the row reports its provider mode and the default is companion', () => {
+  assert.equal(normalizeConfig(undefined).mode, 'companion')
+  assert.equal(normalizeConfig({ mode: 'vendor' }).mode, 'vendor')
+  assert.equal(normalizeConfig({ mode: 'gateway' }).mode, 'gateway')
+  assert.equal(normalizeConfig({ mode: 'nonsense' }).mode, 'companion', 'an unknown mode falls back, never guesses')
+  assert.deepEqual(normalizeConfig({ provider: { modelScope: 'free' } }).provider, { modelScope: 'free' })
+})
+
+test('the status document names the mode, the bundled provider and the gateway', async () => {
+  const context = await start({ config: { mode: 'gateway', gateway: { baseUrl: 'http://127.0.0.1:57891/v1', apiKeyEnv: 'WB_GW' } } })
+  const status = await readStatus(context.statusHandler)
+  assert.equal(status.kit.mode, 'gateway')
+  assert.equal(status.vendor.version, '1.0.23')
+  assert.equal(status.vendor.state, 'idle', 'gateway mode does not mount the bundled provider')
+  assert.equal(status.gateway.baseUrl, 'http://127.0.0.1:57891/v1')
+  assert.equal(status.gateway.apiKeyEnv, 'WB_GW')
+  assert.equal(status.gateway.providerId, 'workbuddy-gw')
+})
+
+test('the gateway probe and apply actions write a provider row', async () => {
+  const edits = []
+  let config = { providers: { keep: { apiKeyEnv: 'K', api: 'openai-completions', baseURL: 'http://keep', models: [] } } }
+  const configEditor = {
+    entries: () => [{ id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai' }],
+    async edit(entry, change) {
+      edits.push(entry.id)
+      config = change(config)
+    }
+  }
+  const credentials = { calls: [], async set(name, value) { this.calls.push([name, value]) } }
+  const context = await start({
+    config: { mode: 'gateway', gateway: { baseUrl: 'http://gw.test/v1', apiKey: 'sk-wb-abc' } },
+    configEditor,
+    credentials
+  })
+  const { key } = await readStatus(context.statusHandler)
+
+  // Stand in for the gateway with a fetch that answers /v1/models.
+  const realFetch = globalThis.fetch
+  let asked = null
+  globalThis.fetch = async (url, init) => {
+    asked = { url: String(url), authorization: init?.headers?.authorization }
+    return { ok: true, status: 200, async json() { return { object: 'list', data: [{ id: 'hy3' }, { id: 'glm-5.4' }] } } }
+  }
+  try {
+    const res = response()
+    await context.actionHandler(
+      request({ method: 'POST', headers: { 'x-workbuddy-kit-key': key }, body: { action: 'gatewayApply' } }),
+      res
+    )
+    const payload = res.json()
+    assert.equal(res.statusCode, 200)
+    assert.equal(payload.ok, true)
+    assert.deepEqual(payload.written.models, ['hy3', 'glm-5.4'])
+    assert.equal(asked.url, 'http://gw.test/v1/models')
+    assert.equal(asked.authorization, 'Bearer sk-wb-abc')
+    assert.deepEqual(Object.keys(config.providers).sort(), ['keep', 'workbuddy-gw'])
+    assert.equal(config.providers['workbuddy-gw'].baseURL, 'http://gw.test/v1')
+    assert.deepEqual(credentials.calls, [['WORKBUDDY_GATEWAY_KEY', 'sk-wb-abc']])
+    assert.equal(edits.length, 1)
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test('an unreachable gateway is reported without writing anything', async () => {
+  const context = await start({ config: { mode: 'gateway', gateway: { baseUrl: 'http://gw.test/v1' } } })
+  const { key } = await readStatus(context.statusHandler)
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async () => {
+    throw new Error('connect ECONNREFUSED')
+  }
+  try {
+    const res = response()
+    await context.actionHandler(
+      request({ method: 'POST', headers: { 'x-workbuddy-kit-key': key }, body: { action: 'gatewayApply' } }),
+      res
+    )
+    const payload = res.json()
+    assert.equal(payload.ok, false)
+    assert.equal(payload.error, 'gateway-unreachable')
+    assert.match(payload.detail, /ECONNREFUSED/)
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })
