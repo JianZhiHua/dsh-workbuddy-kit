@@ -2,6 +2,25 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.2.0] - 2026-12-15
+
+en: Self-contained by default, plus a gateway mode that hands the upstream quirks to a maintained project.
+
+### 新增
+
+- **三种接入方式**（`mode` 配置项）：
+  - `companion`（向后兼容，默认）：沿用已安装的 `dsh-workbuddy` 包，本插件负责补丁 / 版本兼容 / 账号导入。
+  - `vendor`：**把 provider 内置进本包**（`vendor/workbuddy-1.0.23`，MIT，已预打三处修复），由本行用 `ctx.plugin()` 挂载。装本插件一条命令即可，不再需要 `dsh-workbuddy`。若检测到仍有 `dsh-workbuddy` 行在跑，会拒绝挂载并在状态里说明，避免重复注册 provider 与路由。
+  - `gateway`：DSH 直接指向 **buddy-switch 的本地 OpenAI 兼容网关**（默认 `http://127.0.0.1:57891/v1`）。账号轮换、token 刷新、签到、额度、以及上游的 `11128` 逐字指纹脱敏与会话头三件套都由那个项目负责——它的 `outbound/sanitize.rs` 里甚至点名处理了 DSH 自己的 `Tokens prefixed by @` 指纹。本插件只做两件事：探测 `/v1/models`，把 `workbuddy-gw` 这个 pi-ai provider 写进 `llm-pi-ai` 配置（必要时把 key 写入凭据中心），省掉手写 YAML。
+- 新增模块：`lib/gateway.mjs`（探测 + provider 配置生成/写入/移除）、`lib/vendor.mjs`（内置 provider 的挂载与守卫）。
+- 状态文档新增 `kit.mode`、`vendor`、`gateway` 三块；新增动作 `gatewayProbe`、`gatewayApply`（含 `remove`）。
+
+### 说明
+
+- `vendor` 模式不落盘、不打补丁：修复在发包时就已写进内置副本（`vendor/workbuddy-1.0.23/VENDOR.json` 记录来源、许可与三项修复）。
+- 内置副本只含宿主半身；浏览器侧仍是本插件的卡片。上游 CLI 与上游客户端半身不随包分发。
+- `gateway` 模式需要你自己跑 buddy-switch（Docker 或桌面端），本插件不代管账号：那条链路的账号在 buddy-switch 里。
+
 ## [1.1.0] - 2026-12-15
 
 en: Third transform plus a manifest layer — the provider now loads on 0.3.x and reports what the loader actually did.

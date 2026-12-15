@@ -15,10 +15,38 @@ lib/accounts.mjs    parse exports, merge into the provider's account documents, 
 lib/atomic.mjs      the provider's own lock + atomic write protocol, reimplemented
 lib/compat.mjs      minimal SemVer range check for the provider-vs-Harness verdict
 lib/manifest.mjs    the one manifest edit: widen engines.dsh, back it up, restore it
+lib/gateway.mjs     gateway mode: /v1/models probe + the llm-pi-ai provider edit
+lib/vendor.mjs      vendor mode: mount the provider bundled under vendor/
 lib/http.mjs        Host/Origin fence, control key, JSON body/response helpers
 lib/reload.mjs      recompose the provider's loader row
 client.js           the card and the model-menu row
+vendor/workbuddy-1.0.23/  upstream host half, MIT, three fixes pre-applied
 ```
+
+## Three modes
+
+`mode` decides where the provider runs, and therefore what this bundle does:
+
+| mode | mechanism | what this bundle owns |
+| --- | --- | --- |
+| `companion` | patches an installed `dsh-workbuddy` on disk and widens its `engines.dsh` | the patch engine, the manifest layer, account import/export |
+| `vendor` | imports `vendor/workbuddy-1.0.23/lib/index.js` and mounts it with `ctx.plugin()` | the vendored copy (already patched) plus the same account surfaces |
+| `gateway` | writes a `workbuddy-gw` provider into `llm-pi-ai` pointing at buddy-switch | the probe and the profile edit — accounts, refresh, check-in and the upstream fingerprint sanitizer stay in buddy-switch |
+
+Verified in this deployment: with the upstream bundle disabled, `vendor.state` reaches
+`mounted`, the provider's heartbeat file is written again, and its two local routes
+answer 401 instead of 404 — the provider is serving from inside this package.
+
+Vendoring exists because a package can only contribute loader rows through its
+own bundle patch, and a directory inside a package is not a package; a child
+plugin is the mechanism that actually mounts it. Two guards keep it safe: an
+active `dsh-workbuddy` row makes it skip (a duplicate route path throws), and a
+failed import is reported in the status document instead of failing the row.
+
+Gateway mode exists because the upstream's hard parts — literal-fingerprint
+sanitization for `11128` and the session header trio — are already implemented
+and maintained in `qoder-trae-workbuddy-switch`'s Rust gateway. Reimplementing
+them here would be a fork with worse coverage than the thing it forked.
 
 `lib/compat.mjs` exists because a bundle whose `engines.dsh` excludes the running
 Harness is loaded as a bundle but contributes no rows at all: it looks installed,

@@ -18,11 +18,22 @@ rewrites two small, anchored regions of its compiled host bundle (see
 - The bundle's tests may download its release tarball to verify the anchors
   against a real build. That build is not redistributed here.
 
+## Vendored copy
+
+`vendor/workbuddy-1.0.23/` contains upstream's compiled host half, copied from
+the MIT-licensed release and patched in place with this bundle's three fixes
+before being committed. `vendor/workbuddy-1.0.23/VENDOR.json` records the exact
+provenance, the patches, and what is deliberately not vendored. Its LICENSE file
+is kept beside the code.
+
 ## qoder-trae-workbuddy-switch
 
 - Source: https://github.com/NextAgentX/qoder-trae-workbuddy-switch
 - License: see the repository (not MIT by inheritance — this project does not copy
   its code)
-- Used for: the flat account export shape (`uid`, `nickname`, `domain`,
+- Used for: the gateway this bundle can point the Harness at (`mode: gateway`),
+  including the upstream `11128` outbound sanitization and the session header
+  trio, which that project maintains and this one deliberately does not
+  reimplement; and the flat account export shape (`uid`, `nickname`, `domain`,
   `access_token`, `refresh_token`, `expiresAt`, `auth_raw`, `profile_raw`) that
   this bundle reads and writes, and the multi-account semantics it follows.
