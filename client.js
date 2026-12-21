@@ -58,6 +58,8 @@ window.__ModuleLoader__.load({
     const IMPORT_BATCH = 8;
     /** The headroom tiers the patch understands, as strings (the config values). */
     const HEADROOM_TIERS = ['0', '5', '10'];
+    /** How often the composer credit pill re-reads the provider status. */
+    const CREDITS_POLL_MS = 5 * 60 * 1000;
     /** A balance package running out within this window earns one warning line. */
     const CREDIT_WARNING_MS = 72 * 60 * 60 * 1000;
     /** The transform whose application enables the headroom control. */
@@ -177,6 +179,14 @@ window.__ModuleLoader__.load({
       settingsModelAria: '模型 {model}',
       settingsFooter: '账号导入 / 导出与补丁状态在「插件 → DSH WorkBuddy」的卡片里。',
       settingsActionFailed: '操作失败：{message}',
+      modelRate: '倍率 {rate}',
+      modelRateUnknown: '倍率 —',
+      modelNotSelectable: '不可选',
+      modelNotSelectableHint: '当前账号不提供这个模型。',
+      creditRegionCn: 'CN',
+      creditRegionGlobal: 'GL',
+      creditsPillTitle: '{name}（{detail}）',
+      creditsPillDetail: '{name} {date} 到期',
       logout: '登出',
       logoutConfirm: '登出「{region}」会删除该区全部 {count} 个账号（含导入的），不是只登出一个。确定吗？',
       logoutConfirmNoCount: '登出「{region}」会删除该区由插件保存的全部账号（含导入的），不是只登出一个。确定吗？',
@@ -404,6 +414,14 @@ window.__ModuleLoader__.load({
       settingsModelAria: 'Model {model}',
       settingsFooter: 'Account import/export and patch status live on the Plugins → DSH WorkBuddy card.',
       settingsActionFailed: 'The action failed: {message}',
+      modelRate: 'rate {rate}',
+      modelRateUnknown: 'rate —',
+      modelNotSelectable: 'Not offered',
+      modelNotSelectableHint: 'The current account does not offer this model.',
+      creditRegionCn: 'CN',
+      creditRegionGlobal: 'GL',
+      creditsPillTitle: '{name} ({detail})',
+      creditsPillDetail: '{name} expires {date}',
       logout: 'Sign out',
       logoutConfirm: 'Signing out of {region} deletes all {count} account(s) in that region (imported ones included) — it does not just sign one out. Continue?',
       logoutConfirmNoCount: 'Signing out of {region} deletes every account the plugin stored for that region (imported ones included) — it does not just sign one out. Continue?',
@@ -647,10 +665,12 @@ window.__ModuleLoader__.load({
       stateUnsupported: { color: 'var(--dsw-alias-state-error-primary, #d1242f)' },
       stateMissing: { color: 'var(--dsw-alias-label-tertiary)' },
       login: {
-        display: 'flex', flexDirection: 'column', gap: '8px', border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-2)', padding: '10px 12px'
+        display: 'flex', flexDirection: 'column', gap: '10px',
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-lg, 10px)',
+        background: 'var(--dsw-alias-bg-layer-1)', padding: '12px 14px'
       },
-      hint: { color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px' },
+      hint: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '12px', lineHeight: '18px' },
       actions: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' },
       action: {
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '28px',
@@ -664,7 +684,7 @@ window.__ModuleLoader__.load({
         background: 'var(--dsw-alias-brand-primary, #1f6feb)', color: 'var(--dsw-alias-label-primary-foreground, #fff)',
         font: 'inherit', fontSize: '12px', cursor: 'pointer', padding: '0 12px'
       },
-      disabled: { color: 'var(--dsw-alias-label-dimmed)', cursor: 'default' },
+      disabled: { color: 'var(--dsw-alias-label-tertiary)', opacity: '0.6', cursor: 'default' },
       link: { color: 'var(--dsw-alias-brand-primary, #1f6feb)', overflowWrap: 'anywhere', fontSize: '12px' },
       note: {
         display: 'flex', flexDirection: 'column', gap: '2px', border: '0.5px solid var(--dsw-alias-border-l2)',
@@ -674,8 +694,10 @@ window.__ModuleLoader__.load({
       noteTitle: { fontWeight: 500, color: 'var(--dsw-alias-label-primary)' },
       noteBody: { color: 'var(--dsw-alias-label-secondary)' },
       section: {
-        display: 'flex', flexDirection: 'column', gap: '8px', border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-2)', padding: '10px 12px'
+        display: 'flex', flexDirection: 'column', gap: '10px',
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        borderRadius: 'var(--dsw-radius-lg, 10px)',
+        background: 'var(--dsw-alias-bg-layer-1)', padding: '12px 14px'
       },
       textarea: {
         boxSizing: 'border-box', width: '100%', minHeight: '96px', resize: 'vertical',
@@ -717,15 +739,31 @@ window.__ModuleLoader__.load({
         borderRadius: '999px', overflow: 'hidden', background: 'var(--dsw-alias-bg-layer-1)'
       },
       segment: {
-        height: '26px', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
+        height: '28px', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
         font: 'inherit', fontSize: '12px', cursor: 'pointer', padding: '0 12px'
       },
       segmentActive: {
-        height: '26px', border: 'none', background: 'var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-3))',
+        height: '28px', border: 'none', background: 'var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-3))',
         color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: '12px', fontWeight: 500,
         cursor: 'pointer', padding: '0 12px'
       },
       settings: { display: 'flex', flexDirection: 'column', gap: '14px' },
+      // Model row: name + badges on the left, a muted context line under it, the
+      // switch on the right — the same row rhythm the account rows use.
+      modelRow: {
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
+        borderTop: '0.5px solid var(--dsw-alias-border-l2)', padding: '6px 0'
+      },
+      modelRowMuted: { opacity: '0.6' },
+      modelMain: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: '1 1 auto' },
+      modelNameLine: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' },
+      modelContext: { fontSize: '11px', lineHeight: '16px', color: 'var(--dsw-alias-label-tertiary)' },
+      creditPill: {
+        display: 'inline-flex', alignItems: 'center', gap: '5px',
+        border: '0.5px solid var(--dsw-alias-border-l2)', borderRadius: '999px',
+        padding: '0 8px', fontSize: '11px', lineHeight: '18px',
+        color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap'
+      },
       // One account can carry 65 package rows; the aggregated list must scroll
       // instead of stretching the account row.
       breakdown: {
@@ -1135,6 +1173,46 @@ window.__ModuleLoader__.load({
       return undefined;
     }
 
+    /** A context window as a short label: 1.1M, 250K, or the plain number. */
+    function windowLabel(value) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '';
+      if (value >= 1000000) return (value / 1000000).toFixed(1) + 'M';
+      if (value >= 1000) return Math.round(value / 1000) + 'K';
+      return String(Math.round(value));
+    }
+
+    /**
+     * The compact context line for a model row: `1.1M / 1.0M` when the headroom
+     * patch reports an adjusted window above the upstream one, otherwise one
+     * figure (or nothing when the provider reports none).
+     */
+    function contextWindowLabel(model) {
+      const adjusted = windowLabel(model.contextWindow);
+      const declared = windowLabel(model.contextWindowDeclared);
+      if (adjusted === '') return declared;
+      if (declared === '' || declared === adjusted) return adjusted;
+      return adjusted + ' / ' + declared;
+    }
+
+    /** The upstream multiplier a model row carries, parsed for the free test. */
+    function modelRateValue(model) {
+      if (typeof model.credits !== 'string' || model.credits.trim() === '') return undefined;
+      const parsed = Number(model.credits.trim().replace(/^[xX]/, ''));
+      return Number.isFinite(parsed) ? parsed : undefined;
+    }
+
+    /** Free by multiplier (`x0.00`) or by the upstream `free` badge. */
+    function isFreeModel(model) {
+      if (model.free === true) return true;
+      const rate = modelRateValue(model);
+      return rate !== undefined && rate === 0;
+    }
+
+    /** Short region tag for the composer pill. */
+    function regionShort(t, id) {
+      return id === 'cn' ? t('creditRegionCn') : t('creditRegionGlobal');
+    }
+
     /** One readable line for a reload report, or null when none has run. */
     function reloadText(t, reload) {
       if (!asRecord(reload) || reload.at === null || reload.at === undefined) return null;
@@ -1455,9 +1533,11 @@ window.__ModuleLoader__.load({
       // `freeIds` when it reports them, else each model's `free` badge.
       const inScope = function inScope(region, model) {
         if (scopeOf(region) !== 'free') return true;
+        // `freeIds` may be empty or partial, so the multiplier is the fallback
+        // that keeps the bulk buttons covering what the badges call free.
         const ids = freeIdsOf(region);
-        if (ids.length > 0) return ids.indexOf(String(model.id)) !== -1;
-        return model.free === true;
+        if (ids.length > 0 && ids.indexOf(String(model.id)) !== -1) return true;
+        return isFreeModel(model);
       };
 
       const run = function run(body, id, after) {
@@ -1522,20 +1602,59 @@ window.__ModuleLoader__.load({
       const modelRow = function modelRow(region, id, model) {
         const modelId = String(model.id);
         const enabled = model.enabled !== false;
+        const selectable = model.selectable !== false;
         const name = typeof model.name === 'string' && model.name !== '' ? model.name : modelId;
-        return h('div', { key: 'model-' + id + '-' + modelId, style: styles.row },
-          h('span', { style: styles.rowTitle }, name,
-            model.free === true ? h('span', { style: styles.facts }, t('settingsFree')) : null),
+        const rateValue = modelRateValue(model);
+        const badges = [];
+        if (isFreeModel(model)) {
+          badges.push(h('span', { key: 'free', style: [styles.pill, styles.stateApplied] }, t('settingsFree')));
+        } else if (typeof model.credits === 'string' && model.credits.trim() !== '') {
+          badges.push(h('span', { key: 'rate', style: styles.pill }, tf(t, 'modelRate', { rate: model.credits.trim() })));
+        } else {
+          badges.push(h('span', { key: 'rate', style: styles.pill }, t('modelRateUnknown')));
+        }
+        if (!selectable) {
+          badges.push(h('span', { key: 'off', style: [styles.pill, styles.stateMissing] }, t('modelNotSelectable')));
+        }
+        const contextLine = contextWindowLabel(model);
+        return h('div', {
+          key: 'model-' + id + '-' + modelId,
+          style: selectable ? styles.modelRow : { ...styles.modelRow, ...styles.modelRowMuted }
+        },
+          h('div', { style: styles.modelMain },
+            h('div', { style: styles.modelNameLine },
+              h('span', { style: styles.rowTitle }, name),
+              badges),
+            contextLine === ''
+              ? null
+              : h('span', { style: styles.modelContext, title: contextLine }, contextLine),
+            selectable ? null : h('span', { style: styles.problems }, t('modelNotSelectableHint'))),
           h('button', {
             type: 'button', role: 'switch',
             'aria-checked': enabled,
             'aria-label': tf(t, 'settingsModelAria', { model: name }),
             style: disabled ? { ...styles.action, ...styles.disabled } : styles.action,
-            disabled: disabled,
+            disabled: disabled || !selectable,
             onClick: function onClick() {
               run({ action: 'setModelEnabled', model: modelId, enabled: !enabled, region: id }, 'model:' + id + ':' + modelId);
             }
           }, enabled ? t('on') : t('off')));
+      };
+
+      // Offered+enabled first, then disabled-but-offered, then models the current
+      // account cannot use; the upstream order is preserved inside each group.
+      const orderedModels = function orderedModels(region) {
+        const rank = function rank(model) {
+          const selectable = model.selectable !== false;
+          if (!selectable) return 2;
+          return model.enabled === false ? 1 : 0;
+        };
+        return modelsOf(region)
+          .map(function wrap(model, index) { return { model: model, index: index, rank: rank(model) }; })
+          .sort(function compare(left, right) {
+            return left.rank === right.rank ? left.index - right.index : left.rank - right.rank;
+          })
+          .map(function unwrap(entry) { return entry.model; });
       };
 
       const checkinOn = providerData !== null && typeof providerData.autoCheckin === 'boolean'
@@ -1575,7 +1694,7 @@ window.__ModuleLoader__.load({
 
       const modelBlocks = regions.map(function each(region, index) {
         const id = regionIdOf(region, index);
-        const models = modelsOf(region);
+        const models = orderedModels(region);
         return h('div', { key: 'models-' + id, style: styles.stackedRow },
           h('div', { style: styles.rowHead },
             h('span', { style: styles.rowTitle }, regionLabel(t, id)),
@@ -2952,6 +3071,112 @@ window.__ModuleLoader__.load({
         failure === null ? null : h('span', { style: styles.error }, failure));
     }
 
+    /**
+     * Composer credit pill (slot `conversation.input.right`).
+     *
+     * It reports the selected account's balance for every signed-in region. It
+     * never guesses a region from the session's model: the composer input store
+     * (`useInput()`) carries no model field, and reading `remote.models` to
+     * derive one is out of scope for this round — so with two signed-in regions
+     * the pill simply shows both, tagged CN/GL.
+     *
+     * Reads on mount and every CREDITS_POLL_MS; each read is abortable and the
+     * cleanup clears the timer and aborts the last request.
+     */
+    function CreditsPill(props) {
+      const t = typeof props.t === 'function' ? props.t : boundCopy();
+      const [status, setStatus] = React.useState(null);
+
+      React.useEffect(function poll() {
+        let cancelled = false;
+        let controller = null;
+        const load = function load() {
+          if (controller !== null) controller.abort();
+          controller = new AbortController();
+          fetch(PROVIDER_STATUS_PATH, {
+            credentials: 'same-origin',
+            headers: { accept: 'application/json' },
+            signal: controller.signal
+          })
+            .then(function (response) {
+              if (!response.ok) return null;
+              return response.json().catch(function () { return null; });
+            })
+            .then(function (data) {
+              if (cancelled) return;
+              setStatus(asRecord(data) ? data : null);
+            })
+            .catch(function (error) {
+              if (cancelled || (error && error.name === 'AbortError')) return;
+              setStatus(null);
+            });
+        };
+        load();
+        const timer = setInterval(load, CREDITS_POLL_MS);
+        return function cleanup() {
+          cancelled = true;
+          clearInterval(timer);
+          if (controller !== null) controller.abort();
+        };
+      }, []);
+
+      const provider = asRecord(status) ? status : null;
+      const regions = provider !== null && Array.isArray(provider.regions) ? provider.regions.filter(asRecord) : [];
+      const entries = [];
+      regions.forEach(function each(region) {
+        if (region.signedIn !== true) return;
+        const accounts = Array.isArray(region.accounts) ? region.accounts.filter(asRecord) : [];
+        const selected = accounts.filter(function chosen(account) { return account.selected === true; })[0] || accounts[0];
+        const credits = asRecord(selected) && asRecord(selected.credits) ? selected.credits : null;
+        if (credits === null || typeof credits.total !== 'number') return;
+        entries.push({
+          region: String(region.region || ''),
+          total: credits.total,
+          account: selected,
+          credits: credits
+        });
+      });
+
+      // Domestic first, matching the plugin's primary audience, so the two-region
+      // form reads CN … · GL … regardless of the order the provider reports.
+      entries.sort(function domesticFirst(left, right) {
+        return (left.region === 'cn' ? 0 : 1) - (right.region === 'cn' ? 0 : 1);
+      });
+      if (entries.length === 0) {
+        // Nothing signed in (or the provider is unreachable): render nothing
+        // visible. The element itself stays non-null so a slot owner that renders
+        // entries unconditionally still receives a node.
+        return h('span', { style: { display: 'none' }, 'data-workbuddy-kit-credits': 'hidden' });
+      }
+
+      const single = entries.length === 1;
+      const label = entries.map(function each(entry) {
+        return single
+          ? tf(t, 'accountCredits', { total: entry.total })
+          : regionShort(t, entry.region) + ' ' + String(entry.total);
+      }).join(' · ');
+      const title = entries.map(function eachTitle(entry) {
+        const account = entry.account;
+        const name = asRecord(account) && typeof account.nickname === 'string' && account.nickname !== '' ? account.nickname : '—';
+        const groups = creditGroups(entry.credits).groups;
+        const next = groups.filter(function usable(group) {
+          return group.remain > 0 && group.expiresAt !== undefined;
+        })[0];
+        if (next === undefined) return name;
+        return tf(t, 'creditsPillTitle', {
+          name: name,
+          detail: tf(t, 'creditsPillDetail', {
+            name: next.packageName,
+            date: new Date(next.expiresAt).toLocaleDateString()
+          })
+        });
+      }).join(' · ');
+
+      return h('span', { style: styles.creditPill, title: title, 'data-workbuddy-kit-credits': true },
+        h('span', { style: styles.dotOn, 'aria-hidden': true }),
+        h('span', null, label));
+    }
+
     return {
       inject: ['slots', 'locale'],
       apply: function apply(ctx) {
@@ -2980,6 +3205,14 @@ window.__ModuleLoader__.load({
         // on every projection, so it follows the active locale without
         // re-registering; `locale: NS` seats `t` on the component the same way the
         // bundle card gets it.
+        // Composer pill: one compact balance chip, refreshed every five minutes.
+        // Clicking it does nothing and opens no pane.
+        ctx.slots.inject('conversation.input.right', function registerCreditsPill() {
+          return ctx.slots.register(
+            { name: 'conversation.input.right', id: 'workbuddy-kit-credits', order: 20, locale: NS },
+            CreditsPill
+          );
+        });
         ctx.slots.inject('settings.section', function registerSettings() {
           const translate = boundCopy();
           return ctx.slots.register(
