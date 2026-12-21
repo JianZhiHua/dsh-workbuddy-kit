@@ -166,14 +166,15 @@ window.__ModuleLoader__.load({
       modelTestEnabled: '一键测试启用模型',
       modelTestAll: '一键测试所有模型',
       modelSpeedEnabled: '一键测速启用模型',
-      modelBulkConfirm: '测试会向上游发送真实请求，可能消耗积分（每个模型一次）。确定继续吗？',
+      modelBulkConfirm: '每个模型都会发一次真实请求并消耗少量额度。确定继续吗？',
       modelTest: '测试',
       modelSpeed: '测速',
       modelProbing: '测试中…',
-      modelProbeOk: '正常',
-      modelProbeFailed: '失败',
-      modelMs: '{ms} ms',
-      modelConsentNotice: '上游要求先授权探测：{message}',
+      modelOk: '正常',
+      modelTestOk: '正常 · {ms} ms',
+      modelTestFailed: '失败 · {reason}',
+      modelSpeedResult: '首字 {firstByteMs} ms · 总 {ms} ms',
+      modelNoCredentialNotice: '上游没有可用凭证：{message}',
       modelMaxContext: '最大上下文 {window}',
       modelMaxOutput: '最大输出 {tokens}',
       modelEfforts: '推理强度: {list}',
@@ -425,14 +426,15 @@ window.__ModuleLoader__.load({
       modelTestEnabled: 'Test enabled models',
       modelTestAll: 'Test all models',
       modelSpeedEnabled: 'Speed-test enabled models',
-      modelBulkConfirm: 'Testing sends real upstream requests and may spend credits (one per model). Continue?',
+      modelBulkConfirm: 'Each model sends one real request and spends a small amount of quota. Continue?',
       modelTest: 'Test',
       modelSpeed: 'Speed test',
       modelProbing: 'Testing…',
-      modelProbeOk: 'OK',
-      modelProbeFailed: 'Failed',
-      modelMs: '{ms} ms',
-      modelConsentNotice: 'Upstream asks for probe consent first: {message}',
+      modelOk: 'OK',
+      modelTestOk: 'OK · {ms} ms',
+      modelTestFailed: 'Failed · {reason}',
+      modelSpeedResult: 'first byte {firstByteMs} ms · total {ms} ms',
+      modelNoCredentialNotice: 'Upstream has no usable credential: {message}',
       modelMaxContext: 'context {window}',
       modelMaxOutput: 'output {tokens}',
       modelEfforts: 'reasoning: {list}',
@@ -1246,28 +1248,6 @@ window.__ModuleLoader__.load({
       return String(Math.round(value));
     }
 
-    /**
-     * The sentence a probe answer carries, defensively read: the provider returns
-     * `{ state: 'ok' | 'unavailable', reason?, validation?, efforts? }`, and a
-     * refused probe (for example "consent required") puts its explanation in
-     * `reason`.
-     */
-    function probeMessage(payload, result) {
-      if (!asRecord(payload)) return result.detail !== '' ? result.detail : result.error;
-      const direct = firstText([payload.reason, payload.message, payload.error, payload.detail, payload.validation]);
-      if (direct !== undefined) return direct;
-      const efforts = Array.isArray(payload.efforts)
-        ? payload.efforts.filter(function keep(entry) { return typeof entry === 'string'; })
-        : [];
-      if (efforts.length > 0) return efforts.join(' / ');
-      if (payload.state === 'ok') return '';
-      try {
-        return JSON.stringify(payload).slice(0, 160);
-      } catch (error) {
-        return '';
-      }
-    }
-
     /** A context window as a short label: 1.1M, 250K, or the plain number. */
     function windowLabel(value) {
       if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '';
@@ -1581,7 +1561,7 @@ window.__ModuleLoader__.load({
       const [note, setNote] = React.useState(null);
       // Per-model probe answers, keyed by model id (probing is model-scoped, not
       // region-scoped), plus the bulk run state and its consent notice.
-      const [probeResults, setProbeResults] = React.useState({});
+      const [testResults, setTestResults] = React.useState({});
       const [bulkBusy, setBulkBusy] = React.useState(null);
       const [bulkNotice, setBulkNotice] = React.useState(null);
       const [refreshingModels, setRefreshingModels] = React.useState(false);
@@ -1741,59 +1721,85 @@ window.__ModuleLoader__.load({
       };
 
       /**
-       * Probe one model. The provider answers `{state:'ok'|'unavailable', ...}`;
-       * consent refusals arrive as a state/reason pair, so the message is read
-       * defensively and reported once by the caller.
+       * Send one real chat request for a model (`testModel`), through that
+       * region's credential. `reasoning-probe` answers used to live here, but that
+       * action only detects reasoning efforts and answered "does not need
+       * detection" for ordinary models, so nothing the user clicked appeared to
+       * work. This one measures wall time (and first-byte time when reported).
        */
-      const probeOne = async function probeOne(modelId, kind) {
+      const testOne = async function testOne(modelId, region, kind) {
         if (!available || key === undefined) return null;
-        setProbeResults(function mark(previous) {
+        setTestResults(function mark(previous) {
           const next = { ...previous };
           next[modelId] = { tone: 'busy', text: t('modelProbing') };
           return next;
         });
-        const started = Date.now();
-        const result = await postProvider(key, { action: 'probe', model: modelId });
+        const result = await postProvider(key, { action: 'testModel', model: modelId, region: region });
         if (!alive.current) return null;
-        const elapsed = Date.now() - started;
         const payload = result.payload;
-        const ok = result.ok === true && asRecord(payload) && payload.state === 'ok';
-        const message = probeMessage(payload, result);
-        const head = ok ? t('modelProbeOk') : t('modelProbeFailed');
-        const suffix = kind === 'speed' ? ' · ' + tf(t, 'modelMs', { ms: elapsed }) : '';
-        setProbeResults(function mark(previous) {
+        const state = asRecord(payload) && typeof payload.state === 'string' ? payload.state : '';
+        const ok = result.ok === true && state === 'ok';
+        const ms = asRecord(payload) && typeof payload.ms === 'number' ? payload.ms : undefined;
+        const firstByteMs = asRecord(payload) && typeof payload.firstByteMs === 'number' ? payload.firstByteMs : undefined;
+        let text;
+        if (ok) {
+          text = kind === 'speed' && firstByteMs !== undefined
+            ? tf(t, 'modelSpeedResult', { firstByteMs: firstByteMs, ms: ms === undefined ? '—' : ms })
+            : ms === undefined ? t('modelOk') : tf(t, 'modelTestOk', { ms: ms });
+        } else {
+          const reason = asRecord(payload) ? firstText([payload.reason, payload.message, payload.error]) : undefined;
+          const status = asRecord(payload) && typeof payload.status === 'number' ? 'HTTP ' + String(payload.status) : undefined;
+          const fallback = reason !== undefined ? reason
+            : status !== undefined ? status
+            : result.detail !== '' ? result.detail
+            : result.error !== '' ? result.error : '—';
+          text = tf(t, 'modelTestFailed', { reason: fallback });
+        }
+        setTestResults(function mark(previous) {
           const next = { ...previous };
-          next[modelId] = { tone: ok ? 'ok' : 'bad', text: (message === '' ? head : head + ' · ' + message) + suffix };
+          next[modelId] = { tone: ok ? 'ok' : 'bad', text: text };
           return next;
         });
-        return { ok: ok, consent: !ok && /consent|not authori[sz]ed|授权/i.test(message), message: message };
+        return {
+          ok: ok,
+          text: text,
+          // A region without a credential fails identically for every model, so the
+          // bulk run stops instead of burning through the whole list.
+          // The provider words this as `no credential: ...` (and sometimes names
+          // the credential source), so match the pattern rather than one string.
+          noCredential: !ok && /\bno\b[\s\S]{0,40}credential|credential[\s\S]{0,20}(missing|not found)/i.test(text)
+        };
       };
 
       /**
-       * Bulk probe: sequential (the provider serialises probes anyway) with each
-       * row's answer landing as it goes. One confirmation covers the batch, and a
-       * consent refusal stops the run and is reported once.
+       * Bulk test: sequential (each row's answer lands as it goes), one
+       * confirmation for the batch, and only a missing credential stops the loop —
+       * an ordinary failure is just that row's result.
        */
-      const bulkProbe = async function bulkProbe(which, kind) {
+      const bulkTest = async function bulkTest(which, kind) {
         if (!available || bulkBusy !== null) return;
-        const ids = [];
+        const targets = [];
+        const seen = {};
         regions.forEach(function each(region) {
+          const regionId = String(region.region || '');
           modelsOf(region).forEach(function eachModel(model) {
             if (which === 'enabled' && model.enabled === false) return;
-            const id = String(model.id);
-            if (ids.indexOf(id) === -1) ids.push(id);
+            const key = regionId + '/' + String(model.id);
+            if (seen[key] === true) return;
+            seen[key] = true;
+            targets.push({ model: String(model.id), region: regionId });
           });
         });
-        if (ids.length === 0) return;
+        if (targets.length === 0) return;
         if (!window.confirm(t('modelBulkConfirm'))) return;
         setBulkBusy(kind);
         setBulkNotice(null);
-        for (let index = 0; index < ids.length; index += 1) {
+        for (let index = 0; index < targets.length; index += 1) {
           if (!alive.current) break;
-          const outcome = await probeOne(ids[index], kind);
+          const outcome = await testOne(targets[index].model, targets[index].region, kind);
           if (outcome === null) break;
-          if (outcome.consent) {
-            if (alive.current) setBulkNotice(tf(t, 'modelConsentNotice', { message: outcome.message }));
+          if (outcome.noCredential) {
+            if (alive.current) setBulkNotice(tf(t, 'modelNoCredentialNotice', { message: outcome.text }));
             break;
           }
         }
@@ -1835,7 +1841,7 @@ window.__ModuleLoader__.load({
           maxOutput === '' ? null : tf(t, 'modelMaxOutput', { tokens: maxOutput }),
           efforts.length === 0 ? null : tf(t, 'modelEfforts', { list: efforts.join(' / ') })
         ].filter(function keep(value) { return value !== null; });
-        const result = probeResults[modelId];
+        const result = testResults[modelId];
         const rowBusy = disabled || bulkBusy !== null;
 
         // The frames around the real window are shown but never clickable: a lower
@@ -1914,13 +1920,13 @@ window.__ModuleLoader__.load({
                 key: 'test', type: 'button',
                 style: rowBusy ? { ...styles.action, ...styles.disabled } : styles.action,
                 disabled: rowBusy,
-                onClick: function onClick() { probeOne(modelId, 'test'); }
+                onClick: function onClick() { testOne(modelId, id, 'test'); }
               }, t('modelTest')),
               h('button', {
                 key: 'speed', type: 'button',
                 style: rowBusy ? { ...styles.action, ...styles.disabled } : styles.action,
                 disabled: rowBusy,
-                onClick: function onClick() { probeOne(modelId, 'speed'); }
+                onClick: function onClick() { testOne(modelId, id, 'speed'); }
               }, t('modelSpeed')))),
           facts.length === 0 ? null : h('span', { style: styles.modelContext }, facts.join(' · ')),
           selectable ? null : h('span', { style: styles.problems }, t('modelNotSelectableHint')),
@@ -2068,17 +2074,17 @@ window.__ModuleLoader__.load({
               h('button', {
                 key: 'test-enabled', type: 'button', style: styles.action,
                 disabled: disabled || bulkBusy !== null,
-                onClick: function onClick() { bulkProbe('enabled', 'test'); }
+                onClick: function onClick() { bulkTest('enabled', 'test'); }
               }, bulkBusy === null ? t('modelTestEnabled') : t('modelProbing')),
               h('button', {
                 key: 'test-all', type: 'button', style: styles.action,
                 disabled: disabled || bulkBusy !== null,
-                onClick: function onClick() { bulkProbe('all', 'test'); }
+                onClick: function onClick() { bulkTest('all', 'test'); }
               }, t('modelTestAll')),
               h('button', {
                 key: 'speed-enabled', type: 'button', style: styles.action,
                 disabled: disabled || bulkBusy !== null,
-                onClick: function onClick() { bulkProbe('enabled', 'speed'); }
+                onClick: function onClick() { bulkTest('enabled', 'speed'); }
               }, bulkBusy === 'speed' ? t('modelProbing') : t('modelSpeedEnabled')))),
           bulkNotice === null ? null : h('p', { key: 'notice', style: styles.warn, role: 'status' }, bulkNotice),
           modelBlocks.length === 0
