@@ -433,6 +433,16 @@ function reasoningFields(info, observed) {
 	};
 }
 /** Build one pi-ai model descriptor pointing at the loopback shim. */
+/**
+* Model ids whose image input the user turned off. Module-level because toPiModel
+* is top-level and runs on every catalog rebuild; apply() and the control action
+* keep it in sync with the saved config.
+*/
+let IMAGES_DISABLED = /* @__PURE__ */ new Set();
+/** Whether a model may receive image parts. Unknown ids are treated as allowed. */
+function imagesAllowed(id) {
+	return !IMAGES_DISABLED.has(id);
+}
 /** Percent of the upstream window to add on top: the only supported tiers. */
 const CONTEXT_HEADROOM_TIERS = ["0", "5", "10"];
 /**
@@ -469,7 +479,7 @@ function toPiModel(info, baseUrl, provider, observed, headroom) {
 		api: "openai-completions",
 		provider,
 		baseUrl,
-		input: info.supportsImages === true ? ["text", "image"] : ["text"],
+		input: info.supportsImages === true && imagesAllowed(info.id) ? ["text", "image"] : ["text"],
 		...reasoningFields(info, observed),
 		cost: NO_COST,
 		contextWindow: applyContextHeadroom(info.contextWindow, resolveHeadroom(headroom)),
@@ -1575,7 +1585,15 @@ function modelBadges(catalog, headroom) {
 			...rate === void 0 ? {} : { credits: rate },
 			...applyContextHeadroom(model.contextWindow, resolveHeadroom(headroom)) > 0 ? { contextWindow: applyContextHeadroom(model.contextWindow, resolveHeadroom(headroom)), contextWindowDeclared: model.contextWindow } : {},
 			selectable: selectable.has(model.id),
-			enabled: !catalog.isDisabled(model.id)
+			enabled: !catalog.isDisabled(model.id),
+			...Number.isInteger(model.maxTokens) && model.maxTokens > 0 ? { maxTokens: model.maxTokens } : {},
+			supportsImages: model.supportsImages === true,
+			imagesEnabled: model.supportsImages === true && imagesAllowed(model.id),
+			...model.reasoning !== void 0 && model.reasoning.supports === true ? {
+				efforts: Array.isArray(model.reasoning.supportedEfforts) ? model.reasoning.supportedEfforts : model.reasoning.defaultEffort === void 0 ? [] : [model.reasoning.defaultEffort],
+				canDisableThinking: model.reasoning.canDisableThinking === true,
+				onlyReasoning: model.reasoning.onlyReasoning === true
+			} : {}
 		};
 	});
 }
@@ -1856,6 +1874,16 @@ function parseAction(text) {
 			tier: String(tier)
 		};
 	}
+	if (action === "setModelImages") {
+		const model = wrapped["model"];
+		const enabled = wrapped["enabled"];
+		if (typeof model !== "string" || model.trim() === "" || typeof enabled !== "boolean") return void 0;
+		return {
+			action: "setModelImages",
+			model: model.trim(),
+			enabled
+		};
+	}
 	if (action === "setScope") {
 		const scope = wrapped["scope"];
 		if (scope !== "free" && scope !== "all") return void 0;
@@ -2035,6 +2063,14 @@ function workBuddyAiControlHandler(deps, key) {
 					json(res, 200, {
 						state: "ok",
 						tier: action.tier
+					});
+					return;
+				case "setModelImages":
+					deps.setModelImages(action.model, action.enabled);
+					json(res, 200, {
+						state: "ok",
+						model: action.model,
+						enabled: action.enabled
 					});
 					return;
 				case "setScope":
@@ -2381,6 +2417,7 @@ const SAVED_FIELDS = {
 	disabledModels: (value) => strings(value),
 	cnDisabledModels: (value) => strings(value),
 	allowedHosts: (value) => strings(value),
+	imagesDisabled: (value) => Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : void 0,
 	contextWindowHeadroom: (value) => value === "0" || value === "5" || value === "10" ? value : void 0
 };
 function scope(value) {
@@ -2542,6 +2579,7 @@ const Config = z.object({
 	disabledModels: z.array(z.string()).default([]).description("International models the model picker should not list (already-selected models keep working)"),
 	cnDisabledModels: z.array(z.string()).default([]).description("Domestic models the model picker should not list (already-selected models keep working)"),
 	allowedHosts: z.array(z.string()).default([]).description("Extra Host names for the plugin card when DSH Web is opened over LAN (empty = loopback only)"),
+	imagesDisabled: z.array(z.string()).default([]).description("Model ids whose image input is turned off (the catalog may still declare images for them)"),
 	contextWindowHeadroom: z.union([z.const("0"), z.const("5"), z.const("10")]).default("0").description("Extra context window to declare on top of the model's real one, in percent (0/5/10). Makes compaction fire a little past true capacity instead of failing the turn")
 });
 /**
@@ -2576,6 +2614,7 @@ function apply(ctx, config) {
 	cnStore.setDesktopPath(current().cnAuthFile);
 	catalog.setDisabled(current().disabledModels ?? []);
 	cnCatalog.setDisabled(current().cnDisabledModels ?? []);
+	IMAGES_DISABLED = new Set(current().imagesDisabled ?? []);
 	for (const [region, target] of [["global", catalog], ["cn", cnCatalog]]) {
 		const snapshot = readCatalogSnapshot(region);
 		if (snapshot !== void 0) target.setUpstream(snapshot.models, snapshot.fetchedAtMs);
@@ -3024,6 +3063,14 @@ function apply(ctx, config) {
 			},
 			setContextWindowHeadroom: (tier) => {
 				persistConfigPatch({ contextWindowHeadroom: tier });
+				refreshModels();
+			},
+			setModelImages: (model, enabled) => {
+				const disabled = new Set(current().imagesDisabled ?? []);
+				if (enabled) disabled.delete(model);
+				else disabled.add(model);
+				persistConfigPatch({ imagesDisabled: [...disabled] });
+				IMAGES_DISABLED = disabled;
 				refreshModels();
 			},
 			setScope: (scope, region) => {
