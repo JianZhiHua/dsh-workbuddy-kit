@@ -451,7 +451,7 @@ test('the status document names the mode, the bundled provider and the gateway',
   const context = await start({ config: { mode: 'gateway', gateway: { baseUrl: 'http://127.0.0.1:57891/v1', apiKeyEnv: 'WB_GW' } } })
   const status = await readStatus(context.statusHandler)
   assert.equal(status.kit.mode, 'gateway')
-  assert.equal(status.vendor.version, '1.0.23')
+  assert.equal(status.vendor.version, '1.0.27')
   assert.equal(status.vendor.state, 'idle', 'gateway mode does not mount the bundled provider')
   assert.equal(status.gateway.baseUrl, 'http://127.0.0.1:57891/v1')
   assert.equal(status.gateway.apiKeyEnv, 'WB_GW')
