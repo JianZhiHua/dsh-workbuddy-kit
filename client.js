@@ -178,9 +178,10 @@ window.__ModuleLoader__.load({
       settingsFooter: '账号导入 / 导出与补丁状态在「插件 → DSH WorkBuddy」的卡片里。',
       settingsActionFailed: '操作失败：{message}',
       logout: '登出',
-      logoutConfirm: '登出「{region}」会删除该区由插件保存的登录凭证并清空账号列表，之后需要重新登录。确定吗？',
+      logoutConfirm: '登出「{region}」会删除该区全部 {count} 个账号（含导入的），不是只登出一个。确定吗？',
+      logoutConfirmNoCount: '登出「{region}」会删除该区由插件保存的全部账号（含导入的），不是只登出一个。确定吗？',
       logoutFailed: '登出失败：{message}',
-      logoutHint: '登出按区域进行；账号会从列表里消失，需要重新登录或重新导入。',
+      logoutHint: '登出按区域进行，会清空该区全部账号（含导入的）；只想移除一个账号，请点该行的「删除」。',
       accountCredits: '余额 {total}',
       accountExpiring: '{date} 到期，剩 {remain}',
       accountPackageTitle: '{name}：剩 {remain} / {size}',
@@ -212,6 +213,8 @@ window.__ModuleLoader__.load({
       loginCopied: '已复制',
       loginCancel: '取消',
       loginFailed: '发起登录失败：{message}',
+      loginAddAccount: '再登录一个账号',
+      loginAddHint: '再登录会按 uid 新增或更新这个账号，其余账号不受影响。',
       accountsTitle: '账号',
       accountsHint: '切换立刻生效；删除会移除该账号的凭证（无法撤销）。',
       accountsEmpty: '还没有导入任何账号。',
@@ -402,9 +405,10 @@ window.__ModuleLoader__.load({
       settingsFooter: 'Account import/export and patch status live on the Plugins → DSH WorkBuddy card.',
       settingsActionFailed: 'The action failed: {message}',
       logout: 'Sign out',
-      logoutConfirm: 'Signing out of {region} deletes the credential copies this plugin stored and clears that region’s account list; you will need to sign in again. Continue?',
+      logoutConfirm: 'Signing out of {region} deletes all {count} account(s) in that region (imported ones included) — it does not just sign one out. Continue?',
+      logoutConfirmNoCount: 'Signing out of {region} deletes every account the plugin stored for that region (imported ones included) — it does not just sign one out. Continue?',
       logoutFailed: 'Could not sign out: {message}',
-      logoutHint: 'Signing out is per region: the accounts disappear from the list until you sign in or import again.',
+      logoutHint: 'Signing out is per region and clears every account there (imported ones included); to remove a single account, use Remove on its row.',
       accountCredits: 'Balance {total}',
       accountExpiring: 'expires {date}, {remain} left',
       accountPackageTitle: '{name}: {remain} of {size} left',
@@ -436,6 +440,8 @@ window.__ModuleLoader__.load({
       loginCopied: 'Copied',
       loginCancel: 'Cancel',
       loginFailed: 'Could not start sign-in: {message}',
+      loginAddAccount: 'Sign in another account',
+      loginAddHint: 'Signing in again adds or updates that account by uid; the other accounts are untouched.',
       accountsTitle: 'Accounts',
       accountsHint: 'Switching applies immediately; removing deletes that account credential (cannot be undone).',
       accountsEmpty: 'No account has been imported yet.',
@@ -1426,7 +1432,6 @@ window.__ModuleLoader__.load({
       const kitKey = kitData !== null && typeof kitData.key === 'string' ? kitData.key : undefined;
       const kitRegions = kitData !== null && Array.isArray(kitData.accounts) ? kitData.accounts : [];
       const regions = providerData !== null && Array.isArray(providerData.regions) ? providerData.regions.filter(asRecord) : [];
-      const unsignedRegions = regions.filter(function unsigned(region) { return region.signedIn !== true; });
       const signedInRegions = regions.filter(function signed(region) { return region.signedIn === true; });
       // Gateway mode owns accounts, token refresh, check-in and quota in
       // buddy-switch, so no account surface may appear here.
@@ -1607,10 +1612,12 @@ window.__ModuleLoader__.load({
           h('span', { key: 'title', style: styles.sectionTitle }, t('settingsStateTitle')),
           stateLines),
         mode === 'gateway' ? h('span', { key: 'gateway-owned', style: styles.hint }, t('gatewayOwnedNote')) : null,
-        accountsVisible && key !== undefined && (unsignedRegions.length > 0 || signedInRegions.length > 0)
+        // Every region, signed in or not: a further sign-in only adds/updates one
+        // account, so the control must stay reachable for a signed-in region.
+        accountsVisible && key !== undefined && regions.length > 0
           ? h(LoginBlock, {
               key: 'login', t: t, controlKey: key,
-              regions: unsignedRegions, signedInRegions: signedInRegions,
+              regions: regions, signedInRegions: signedInRegions,
               onChanged: reloadAll
             })
           : null,
@@ -1960,9 +1967,14 @@ window.__ModuleLoader__.load({
         });
       };
 
-      const signOut = function signOut(region) {
+      const signOut = function signOut(region, count) {
         if (key === undefined || logoutBusy !== null) return;
-        if (!window.confirm(tf(t, 'logoutConfirm', { region: regionLabel(t, region) }))) return;
+        // The provider deletes every credential of the region, imported accounts
+        // included, so the confirm names how many rows that is when it is known.
+        const confirmText = typeof count === 'number' && count > 0
+          ? tf(t, 'logoutConfirm', { region: regionLabel(t, region), count: count })
+          : tf(t, 'logoutConfirmNoCount', { region: regionLabel(t, region) });
+        if (!window.confirm(confirmText)) return;
         setLogoutBusy(region);
         setLogoutNote(null);
         setFailure(null);
@@ -1988,13 +2000,23 @@ window.__ModuleLoader__.load({
         );
       };
 
+      // Signing in again is not destructive: the provider imports the credential
+      // into the multi-account store keyed by uid, adding or updating that one
+      // account, so every region keeps a login button even while signed in.
+      const signedInCount = regions.filter(function isSignedIn(region) {
+        return asRecord(region) && region.signedIn === true;
+      }).length;
       const buttons = regions.map(function each(region) {
         const id = String((region && region.region) || '');
+        const alreadySignedIn = asRecord(region) && region.signedIn === true;
+        const label = alreadySignedIn
+          ? t('loginAddAccount') + ' · ' + regionLabel(t, id)
+          : id === 'cn' ? t('loginCn') : t('loginGlobal');
         return h('button', {
           key: 'login-' + id, type: 'button', style: styles.primary,
           disabled: key === undefined || pending !== null,
           onClick: function onClick() { start(id); }
-        }, id === 'cn' ? t('loginCn') : t('loginGlobal'));
+        }, label);
       });
 
       const body = [
@@ -2003,6 +2025,9 @@ window.__ModuleLoader__.load({
       ];
       if (pending === null) {
         body.push(h('div', { key: 'login-actions', style: styles.actions }, buttons));
+        if (signedInCount > 0) {
+          body.push(h('span', { key: 'login-add-hint', style: styles.facts }, t('loginAddHint')));
+        }
       } else {
         body.push(h('span', { key: 'login-waiting', style: styles.hint }, t('loginWaiting')));
         body.push(h('span', { key: 'login-popup', style: styles.hint }, t('loginPopupBlocked')));
@@ -2017,11 +2042,12 @@ window.__ModuleLoader__.load({
         body.push(h('span', { key: 'logout-hint', style: styles.facts }, t('logoutHint')));
         body.push(h('div', { key: 'logout-actions', style: styles.actions }, signedInRegions.map(function each(region) {
           const id = String((region && region.region) || region || '');
+          const count = asRecord(region) && Array.isArray(region.accounts) ? region.accounts.length : 0;
           return h('button', {
             key: 'logout-' + id, type: 'button',
             style: key === undefined || logoutBusy !== null ? { ...styles.action, ...styles.disabled } : styles.action,
             disabled: key === undefined || logoutBusy !== null || pending !== null,
-            onClick: function onClick() { signOut(id); }
+            onClick: function onClick() { signOut(id, count); }
           }, t('logout') + ' · ' + regionLabel(t, id));
         })));
       }
@@ -2677,9 +2703,6 @@ window.__ModuleLoader__.load({
       const providerKey = providerData !== null && typeof providerData.controlKey === 'string' ? providerData.controlKey : undefined;
       const regions = data !== null && Array.isArray(data.accounts) ? data.accounts : [];
       const providerRegions = providerData !== null && Array.isArray(providerData.regions) ? providerData.regions : [];
-      const unsigned = providerRegions.filter(function unsignedRegion(region) {
-        return asRecord(region) && region.signedIn !== true;
-      });
       const signedRegions = providerRegions.filter(function signedRegion(region) {
         return asRecord(region) && region.signedIn === true;
       });
@@ -2742,11 +2765,12 @@ window.__ModuleLoader__.load({
         // buddy-switch: showing the account surface here would offer writes to
         // the wrong store, and the sign-in flow would have no provider to talk to.
         if (mode !== 'gateway') {
-          // Signed-in regions still need the block: that is where 登出 lives.
-          if (providerKey !== undefined && (unsigned.length > 0 || signedRegions.length > 0)) {
+          // Every region keeps a login control (a repeated sign-in only adds or
+          // updates one account); signed-in regions also carry 登出.
+          if (providerKey !== undefined && providerRegions.length > 0) {
             children.push(h(LoginBlock, {
               key: 'login', t: t, controlKey: providerKey,
-              regions: unsigned, signedInRegions: signedRegions, onChanged: reloadAll
+              regions: providerRegions, signedInRegions: signedRegions, onChanged: reloadAll
             }));
           }
           // `providerRegions` joins the provider's balances onto the kit account
