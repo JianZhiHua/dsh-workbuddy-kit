@@ -121,7 +121,12 @@ test('registers one locale dictionary covering zh and en', () => {
 
 test('registers the bundle card and the model-menu row in the expected slots', () => {
   const { registrations, slots } = loadClient()
-  assert.deepEqual(slots.sort(), ['conversation.input.model.options', 'plugins.bundle.config', 'settings.section'])
+  assert.deepEqual(slots.sort(), [
+    'conversation.input.model.options',
+    'conversation.input.right',
+    'plugins.bundle.config',
+    'settings.section'
+  ])
   const card = registrations.find((entry) => entry.options.name === 'plugins.bundle.config')
   assert.ok(card)
   assert.equal(card.options.key, 'dsh-workbuddy', 'the card must replace the provider page cell')
@@ -131,6 +136,11 @@ test('registers the bundle card and the model-menu row in the expected slots', (
   assert.equal(typeof menu.options.order, 'number')
   // A Settings section of our own: in vendor mode the upstream browser half is not
   // shipped, so without this entry the Settings page has no WorkBuddy surface.
+  // The composer pill: the only place a user sees a balance without opening a panel.
+  const pill = registrations.find((entry) => entry.options.name === 'conversation.input.right')
+  assert.ok(pill, 'the credits pill must be registered')
+  assert.equal(pill.options.id, 'workbuddy-kit-credits')
+  assert.equal(typeof pill.options.order, 'number')
   const settings = registrations.find((entry) => entry.options.name === 'settings.section')
   assert.ok(settings, 'settings.section must be registered')
   assert.equal(settings.options.id, 'workbuddy-kit')
