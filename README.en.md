@@ -67,7 +67,7 @@ In `gateway` mode accounts belong to buddy-switch, so this plugin hides its impo
 Four places, sharing one account/credits component:
 
 - **Plugins → DSH WorkBuddy**: the full card (mode, sign-in/out, accounts, balance with expandable per-package credits, import/export, patch state, headroom).
-- **Settings → WorkBuddy Kit**: a section styled like DSH's own settings — status line, sign-in/out, accounts (edition, expiry, balance, nearest expiring package), import, export, a dense **model table** (enable checkbox, multiplier and promo badges, per-model image switch, thinking capability, context / max output / efforts, per-row real probe/speed test (one tiny request each) and bulk actions in the header), auto check-in, per-region connectivity test, headroom.
+- **Settings → WorkBuddy Kit**: a section styled like DSH's own settings — status line, sign-in/out, accounts (edition, expiry, balance, nearest expiring package), import, export, a dense **model table** (enable checkbox, multiplier and promo badges, per-model image switch, thinking capability as text, **clickable context tiers** — 200K/500K/960K/1M/auto, with a confirmation before dropping below the current value — max output and efforts, per-row real probe/speed test (one tiny request each) and bulk actions in the header), auto check-in, per-region connectivity test, headroom.
 - **Composer credits pill**: the current region's balance, refreshed every 5 minutes; shows `CN … · GL …` when both regions have accounts.
 - **Model menu**: one row, "Context window headroom", three tiers one click away.
 
