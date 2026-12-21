@@ -28,7 +28,7 @@ test('the vendored copy is present and self-describing', () => {
   // The bundle's patch markers must be present in the vendored copy: this mode
   // exists precisely because it ships the fixes, not pristine upstream code.
   const source = readFileSync(entry, 'utf8')
-  for (const marker of ['contextWindowHeadroom:', 'clampOutputTokens(', 'requestImageBudgetCount:', 'setModelImages', 'imagesDisabled', 'testModel', 'cnProbeService']) {
+  for (const marker of ['contextWindowHeadroom:', 'clampOutputTokens(', 'requestImageBudgetCount:', 'setModelImages', 'imagesDisabled', 'testModel', 'cnProbeService', 'setModelContextTier', 'thinkingOffDisabled']) {
     assert.ok(source.includes(marker), `vendored bundle carries ${marker}`)
   }
 })
