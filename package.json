@@ -1,8 +1,8 @@
 {
   "name": "dsh-workbuddy-kit",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "displayName": "DSH WorkBuddy Kit",
-  "description": "WorkBuddy for DeepSeek Harness, fully self-contained: bundles the provider (MIT, upstream 1.0.27, patched for current Harness releases), imports accounts from JSON, and ships a plugin card, a host-styled Settings section (accounts, balances, model table, credits pill) and a model-menu option. No separate dsh-workbuddy install; no build step, no runtime dependencies.",
+  "description": "WorkBuddy for DeepSeek Harness, fully self-contained: bundles the provider (MIT, upstream 1.0.27, patched for current Harness releases), imports accounts from JSON, and ships a plugin card, a host-styled Settings section (account list, balances, a dense model table with multipliers, per-model image switches, probe/speed tests) and a composer credits pill. No separate dsh-workbuddy install; no build step, no runtime dependencies.",
   "type": "module",
   "license": "MIT",
   "private": false,
