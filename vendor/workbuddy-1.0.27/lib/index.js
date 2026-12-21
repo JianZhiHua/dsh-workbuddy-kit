@@ -422,7 +422,7 @@ function reasoningFields(info, observed) {
 	return {
 		reasoning: true,
 		thinkingLevelMap: {
-			off: reasoning.onlyReasoning === true ? null : reasoning.canDisableThinking === true && declared !== void 0 && declared.length > 0 ? "off" : null,
+			off: reasoning.onlyReasoning !== true && reasoning.canDisableThinking === true && declared !== void 0 && declared.length > 0 && thinkingOffAllowed(info.id) ? "off" : null,
 			minimal: null,
 			low: efforts.includes("low") ? "low" : null,
 			medium: efforts.includes("medium") ? "medium" : null,
@@ -439,6 +439,36 @@ function reasoningFields(info, observed) {
 * keep it in sync with the saved config.
 */
 let IMAGES_DISABLED = /* @__PURE__ */ new Set();
+/** Per-model declared-window caps chosen in the settings table ("auto" = none). */
+let CONTEXT_TIERS = /* @__PURE__ */ new Map();
+/** Model ids whose "off" thinking tier the user turned off. */
+let THINKING_OFF_DISABLED = /* @__PURE__ */ new Set();
+/** Tier name -> cap in tokens. */
+function contextTierLimit(tier) {
+	if (tier === "200k") return 2e5;
+	if (tier === "500k") return 5e5;
+	if (tier === "960k") return 96e4;
+	if (tier === "1m") return 1048576;
+	return 0;
+}
+/**
+* Cap a declared window to the model's chosen tier.
+*
+* Downward caps are deliberate here, and only ever at the user's request: a tier
+* makes compaction fire earlier, but a session already holding more tokens than
+* the tier will be flagged as overflowing by pi-ai on its next request. The card
+* warns before a lower tier is applied.
+*/
+function applyContextTier(upstream, id) {
+	const value = Number.isInteger(upstream) && upstream > 0 ? upstream : 0;
+	const limit = contextTierLimit(CONTEXT_TIERS.get(id));
+	if (value <= 0 || limit <= 0) return value;
+	return Math.min(value, limit);
+}
+/** Whether this model may offer the "off" thinking tier. */
+function thinkingOffAllowed(id) {
+	return !THINKING_OFF_DISABLED.has(id);
+}
 /** Whether a model may receive image parts. Unknown ids are treated as allowed. */
 function imagesAllowed(id) {
 	return !IMAGES_DISABLED.has(id);
@@ -482,7 +512,7 @@ function toPiModel(info, baseUrl, provider, observed, headroom) {
 		input: info.supportsImages === true && imagesAllowed(info.id) ? ["text", "image"] : ["text"],
 		...reasoningFields(info, observed),
 		cost: NO_COST,
-		contextWindow: applyContextHeadroom(info.contextWindow, resolveHeadroom(headroom)),
+		contextWindow: applyContextTier(applyContextHeadroom(info.contextWindow, resolveHeadroom(headroom)), info.id),
 		maxTokens: info.maxTokens
 	};
 }
@@ -1583,12 +1613,14 @@ function modelBadges(catalog, headroom) {
 			...model.billing?.free === true ? { free: true } : {},
 			...model.billing?.badges === void 0 ? {} : { badges: model.billing.badges },
 			...rate === void 0 ? {} : { credits: rate },
-			...applyContextHeadroom(model.contextWindow, resolveHeadroom(headroom)) > 0 ? { contextWindow: applyContextHeadroom(model.contextWindow, resolveHeadroom(headroom)), contextWindowDeclared: model.contextWindow } : {},
+			...applyContextTier(applyContextHeadroom(model.contextWindow, resolveHeadroom(headroom)), model.id) > 0 ? { contextWindow: applyContextTier(applyContextHeadroom(model.contextWindow, resolveHeadroom(headroom)), model.id), contextWindowDeclared: model.contextWindow } : {},
 			selectable: selectable.has(model.id),
 			enabled: !catalog.isDisabled(model.id),
 			...Number.isInteger(model.maxTokens) && model.maxTokens > 0 ? { maxTokens: model.maxTokens } : {},
 			supportsImages: model.supportsImages === true,
 			imagesEnabled: model.supportsImages === true && imagesAllowed(model.id),
+			contextTier: CONTEXT_TIERS.get(model.id) ?? "auto",
+			thinkingOffEnabled: model.reasoning?.onlyReasoning !== true && model.reasoning?.canDisableThinking === true && thinkingOffAllowed(model.id),
 			...model.reasoning !== void 0 && model.reasoning.supports === true ? {
 				efforts: Array.isArray(model.reasoning.supportedEfforts) ? model.reasoning.supportedEfforts : model.reasoning.defaultEffort === void 0 ? [] : [model.reasoning.defaultEffort],
 				canDisableThinking: model.reasoning.canDisableThinking === true,
@@ -1875,6 +1907,27 @@ function parseAction(text) {
 			tier: String(tier)
 		};
 	}
+	if (action === "setModelContextTier") {
+		const model = wrapped["model"];
+		const tier = wrapped["tier"];
+		if (typeof model !== "string" || model.trim() === "") return void 0;
+		if (!["auto", "200k", "500k", "960k", "1m"].includes(tier)) return void 0;
+		return {
+			action: "setModelContextTier",
+			model: model.trim(),
+			tier
+		};
+	}
+	if (action === "setModelThinkingOff") {
+		const model = wrapped["model"];
+		const enabled = wrapped["enabled"];
+		if (typeof model !== "string" || model.trim() === "" || typeof enabled !== "boolean") return void 0;
+		return {
+			action: "setModelThinkingOff",
+			model: model.trim(),
+			enabled
+		};
+	}
 	if (action === "testModel") {
 		const model = wrapped["model"];
 		const region = wrapped["region"];
@@ -2079,6 +2132,14 @@ function workBuddyAiControlHandler(deps, key) {
 						state: "ok",
 						tier: action.tier
 					});
+					return;
+				case "setModelContextTier":
+					deps.setModelContextTier(action.model, action.tier);
+					json(res, 200, { state: "ok", model: action.model, tier: action.tier });
+					return;
+				case "setModelThinkingOff":
+					deps.setModelThinkingOff(action.model, action.enabled);
+					json(res, 200, { state: "ok", model: action.model, enabled: action.enabled });
 					return;
 				case "testModel":
 					json(res, 200, await deps.testModel(action.model, action.region));
@@ -2436,6 +2497,8 @@ const SAVED_FIELDS = {
 	cnDisabledModels: (value) => strings(value),
 	allowedHosts: (value) => strings(value),
 	imagesDisabled: (value) => Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : void 0,
+	contextTiers: (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(([key, tier]) => typeof key === "string" && ["auto", "200k", "500k", "960k", "1m"].includes(tier))) : void 0,
+	thinkingOffDisabled: (value) => Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : void 0,
 	contextWindowHeadroom: (value) => value === "0" || value === "5" || value === "10" ? value : void 0
 };
 function scope(value) {
@@ -2598,6 +2661,8 @@ const Config = z.object({
 	cnDisabledModels: z.array(z.string()).default([]).description("Domestic models the model picker should not list (already-selected models keep working)"),
 	allowedHosts: z.array(z.string()).default([]).description("Extra Host names for the plugin card when DSH Web is opened over LAN (empty = loopback only)"),
 	imagesDisabled: z.array(z.string()).default([]).description("Model ids whose image input is turned off (the catalog may still declare images for them)"),
+	contextTiers: z.dict(z.string()).default({}).description("Per-model declared-window caps chosen in the settings table: auto / 200k / 500k / 960k / 1m"),
+	thinkingOffDisabled: z.array(z.string()).default([]).description("Model ids whose \"off\" thinking tier is not offered"),
 	contextWindowHeadroom: z.union([z.const("0"), z.const("5"), z.const("10")]).default("0").description("Extra context window to declare on top of the model's real one, in percent (0/5/10). Makes compaction fire a little past true capacity instead of failing the turn")
 });
 /**
@@ -2633,6 +2698,8 @@ function apply(ctx, config) {
 	catalog.setDisabled(current().disabledModels ?? []);
 	cnCatalog.setDisabled(current().cnDisabledModels ?? []);
 	IMAGES_DISABLED = new Set(current().imagesDisabled ?? []);
+	CONTEXT_TIERS = new Map(Object.entries(current().contextTiers ?? {}));
+	THINKING_OFF_DISABLED = new Set(current().thinkingOffDisabled ?? []);
 	for (const [region, target] of [["global", catalog], ["cn", cnCatalog]]) {
 		const snapshot = readCatalogSnapshot(region);
 		if (snapshot !== void 0) target.setUpstream(snapshot.models, snapshot.fetchedAtMs);
@@ -3096,6 +3163,22 @@ function apply(ctx, config) {
 			},
 			setContextWindowHeadroom: (tier) => {
 				persistConfigPatch({ contextWindowHeadroom: tier });
+				refreshModels();
+			},
+			setModelContextTier: (model, tier) => {
+				const tiers = { ...current().contextTiers ?? {} };
+				if (tier === "auto") delete tiers[model];
+				else tiers[model] = tier;
+				persistConfigPatch({ contextTiers: tiers });
+				CONTEXT_TIERS = new Map(Object.entries(tiers));
+				refreshModels();
+			},
+			setModelThinkingOff: (model, enabled) => {
+				const disabled = new Set(current().thinkingOffDisabled ?? []);
+				if (enabled) disabled.delete(model);
+				else disabled.add(model);
+				persistConfigPatch({ thinkingOffDisabled: [...disabled] });
+				THINKING_OFF_DISABLED = disabled;
 				refreshModels();
 			},
 			testModel: async (modelId, region) => {
