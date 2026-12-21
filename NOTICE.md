@@ -1,40 +1,29 @@
 # Notice
 
-This bundle contains no code copied from `dsh-workbuddy`. At run time it reads
-that package's files, its account documents and its local control routes, and it
-rewrites two small, anchored regions of its compiled host bundle (see
-`lib/transforms.mjs` for the exact anchors and why each fix exists).
+This repository contains original MIT-licensed code (`index.js`, `client.js`, `lib/*`, `test/*`, `locale/*`, `icon.svg`) alongside one vendored MIT-licensed upstream host artifact (`vendor/workbuddy-1.0.27/`). Third-party provenance and attributions are listed below.
 
 ## dsh-workbuddy
 
-- Source: https://github.com/Faide-cyber/dsh-workbuddy
-- License: MIT, Copyright (c) 2026 Faide-cyber
-- Used for: the provider this bundle complements — its account-document format
-  (`<auth>.json` + `<auth>.json.accounts.json`), its account id scheme
-  (`<region>-<sha256(uid || "domain:accessToken")[0..20]>`), its
-  `withFileLock` / `writeFileAtomic` writer protocol (reimplemented in
-  `lib/atomic.mjs` because a linked profile install has no dependency tree), and
-  the two bug regions the transforms patch.
-- The bundle's tests may download its release tarball to verify the anchors
-  against a real build. That build is not redistributed here.
-
-## Vendored copy
-
-`vendor/workbuddy-1.0.27/` contains upstream's compiled host half, copied from
-the MIT-licensed release and patched in place with this bundle's two source transforms
-(`hostContract` is upstream since 1.0.25)
-before being committed. `vendor/workbuddy-1.0.27/VENDOR.json` records the exact
-provenance, the patches, and what is deliberately not vendored. Its LICENSE file
-is kept beside the code.
+- **Source**: https://github.com/Faide-cyber/dsh-workbuddy
+- **License**: MIT, Copyright (c) 2026 Faide-cyber
+- **Vendored copy (`vendor/workbuddy-1.0.27/`)**:
+  Contains upstream `dsh-workbuddy@1.0.27`'s compiled host half (`lib/index.js` and `lib/host-heartbeat-*.js`), copied from the MIT-licensed release and patched in place with this bundle's `contextHeadroom`, `outputCap`, and `modelSurface` changes (`hostContract` was already included upstream since 1.0.25). The upstream `LICENSE` file and a detailed provenance record (`vendor/workbuddy-1.0.27/VENDOR.json`) travel alongside the code. Upstream's browser half (`lib/client.js`) and CLI (`lib/bin.js`) are deliberately not vendored.
+- **Companion-mode interop**:
+  In `companion` mode, this bundle reads an installed `dsh-workbuddy` package's files, account documents (`<auth>.json` + `<auth>.json.accounts.json`), and local control routes, uses its account ID scheme (`<region>-<sha256(uid || "domain:accessToken")[0..20]>`), reimplements its `withFileLock` / `writeFileAtomic` protocol in `lib/atomic.mjs`, and applies anchored source transforms defined in `lib/transforms.mjs`.
+- **CI anchor checks**:
+  Tests may download an upstream release tarball in CI when `WORKBUDDY_PRISTINE` is configured to verify transform anchors against an unpatched build.
 
 ## qoder-trae-workbuddy-switch
 
-- Source: https://github.com/NextAgentX/qoder-trae-workbuddy-switch
-- License: see the repository (not MIT by inheritance — this project does not copy
-  its code)
-- Used for: the gateway this bundle can point the Harness at (`mode: gateway`),
-  including the upstream `11128` outbound sanitization and the session header
-  trio, which that project maintains and this one deliberately does not
-  reimplement; and the flat account export shape (`uid`, `nickname`, `domain`,
-  `access_token`, `refresh_token`, `expiresAt`, `auth_raw`, `profile_raw`) that
-  this bundle reads and writes, and the multi-account semantics it follows.
+- **Source**: https://github.com/NextAgentX/qoder-trae-workbuddy-switch
+- **License**: See the upstream repository (no code from that repository is copied here).
+- **Used for**:
+  - The local OpenAI-compatible gateway targeted by `mode: gateway`, including outbound `11128` sanitization and session header handling maintained by that project.
+  - Interoperability with its flat JSON account export/import format (`uid`, `nickname`, `domain`, `access_token`, `refresh_token`, `expiresAt`, `auth_raw`, `profile_raw`).
+
+## dsh-connect-workbuddy
+
+- **Source**: https://github.com/dingminhua/dsh-connect-workbuddy
+- **License**: MIT, Copyright (c) LaoDing (no code from that repository is copied here).
+- **Used for**:
+  Visual layout inspiration for the host-styled Settings section, model multiplier badges, and composer credits pill.

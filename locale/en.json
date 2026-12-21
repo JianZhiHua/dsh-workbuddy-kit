@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WorkBuddy Kit",
-    "description": "Self-contained WorkBuddy (domestic and international) for DeepSeek Harness: the provider ships inside this package (upstream 1.0.27 host half, MIT, with the context-headroom and max_tokens clamps pre-applied), so no dsh-workbuddy install is needed. It adds a plugin-page card and a Settings section: per-region sign-in and sign-out, the account list (edition, expiry, balance, nearest expiring package), an expandable credits breakdown plus a composer credits pill, JSON import and export, a model table with multiplier badges, context windows and per-model switches, auto check-in, per-region connectivity tests and a 0/5/10% context headroom. A gateway mode can point DSH at buddy-switch's local gateway instead. No build step, no runtime dependencies."
+    "description": "All-in-one WorkBuddy (domestic & international) integration and enhancement kit for DeepSeek Harness. Supports bundled provider (v1.0.27 host half, MIT, pre-patched with context headroom, output clamping, and model-table extensions), companion auto-patching, and buddy-switch local gateway modes. Ships a plugin configuration card, a host-styled Settings section (multi-account sign-in/out, expandable credit breakdowns, JSON import/export, dense model table with multiplier/promo badges, per-model image switches, clickable context tiers, real test & speed probes, auto check-in, per-region connectivity tests), a composer credits pill, and a model-menu headroom picker. Zero runtime dependencies, no build step."
   }
 }

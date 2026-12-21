@@ -10,10 +10,11 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { VENDOR_DIR, mountVendored, vendorInfo } from '../lib/vendor.mjs'
 
 /** This package's directory, from the module's own location. */
-const packageDir = new URL('..', import.meta.url).pathname
+const packageDir = fileURLToPath(new URL('..', import.meta.url))
 
 test('the vendored copy is present and self-describing', () => {
   const info = vendorInfo(packageDir)

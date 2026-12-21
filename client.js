@@ -670,12 +670,12 @@ window.__ModuleLoader__.load({
       return value === null || value === undefined || value === '' ? '—' : String(value);
     }
 
-    /** Colour for a vendored-provider state. */
-    function vendorStateStyle(state) {
-      if (state === 'mounted') return styles.stateApplied;
-      if (state === 'failed') return styles.stateUnsupported;
-      if (state === 'skipped') return styles.stateReady;
-      return styles.stateMissing;
+    /** Class suffix for a vendored-provider state. */
+    function vendorStateTone(state) {
+      if (state === 'mounted') return 'ok';
+      if (state === 'failed') return 'err';
+      if (state === 'skipped') return 'warn';
+      return 'muted';
     }
 
     /** Localized label for a vendored-provider state. */
@@ -686,195 +686,347 @@ window.__ModuleLoader__.load({
       return t('vendorIdle');
     }
 
+    /** Scoped stylesheet id mounted into document.head for the plugin's lifetime. */
+    const STYLE_TAG_ID = 'workbuddy-kit-styles';
+
+    /**
+     * Scoped CSS layer for all four WorkBuddy Kit UI surfaces.
+     *
+     * Inline styles cannot express :hover, :active, :focus-visible, thin
+     * scrollbars, pointer: coarse target sizing, or forced-colors fallbacks.
+     * Everything lives inside `@layer workbuddy-kit` and under `.wbk-root` so
+     * host rules stay untouched and tokens follow DSH's light/dark theme.
+     */
+    const WORKBUDDY_KIT_CSS = [
+      '@layer workbuddy-kit {',
+      '  .wbk-root {',
+      '    --wbk-bg-surface: var(--dsw-alias-bg-layer-1, transparent);',
+      '    --wbk-bg-subtle: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.06));',
+      '    --wbk-bg-elevated: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.1));',
+      '    --wbk-bg-hover: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.1));',
+      '    --wbk-border: var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.22));',
+      '    --wbk-border-strong: var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.34));',
+      '    --wbk-text: var(--dsw-alias-label-primary, inherit);',
+      '    --wbk-text-secondary: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.85));',
+      '    --wbk-text-muted: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.65));',
+      '    --wbk-brand: var(--dsw-alias-brand-primary, #1f6feb);',
+      '    --wbk-brand-fg: var(--dsw-alias-label-primary-foreground, #ffffff);',
+      '    --wbk-ok: var(--dsw-alias-state-success-primary, #2da44e);',
+      '    --wbk-warn: var(--dsw-alias-state-warn-primary, #b45309);',
+      '    --wbk-err: var(--dsw-alias-state-error-primary, #d1242f);',
+      '    --wbk-brand-soft: color-mix(in oklab, var(--wbk-brand) 12%, transparent);',
+      '    --wbk-brand-border: color-mix(in oklab, var(--wbk-brand) 30%, transparent);',
+      '    --wbk-ok-soft: color-mix(in oklab, var(--wbk-ok) 12%, transparent);',
+      '    --wbk-ok-border: color-mix(in oklab, var(--wbk-ok) 30%, transparent);',
+      '    --wbk-warn-soft: color-mix(in oklab, var(--wbk-warn) 12%, transparent);',
+      '    --wbk-warn-border: color-mix(in oklab, var(--wbk-warn) 32%, transparent);',
+      '    --wbk-err-soft: color-mix(in oklab, var(--wbk-err) 11%, transparent);',
+      '    --wbk-err-border: color-mix(in oklab, var(--wbk-err) 30%, transparent);',
+      '    --wbk-radius-sm: var(--dsw-radius-sm, 6px);',
+      '    --wbk-radius-md: var(--dsw-radius-md, 8px);',
+      '    --wbk-radius-lg: var(--dsw-radius-lg, 12px);',
+      '    color: var(--wbk-text);',
+      '    font-size: 13px;',
+      '    line-height: 20px;',
+      '  }',
+      '  .wbk-root, .wbk-root *, .wbk-root *::before, .wbk-root *::after { box-sizing: border-box; }',
+      '  .wbk-card {',
+      '    display: flex; flex-direction: column; gap: 12px;',
+      '    border: 1px solid var(--wbk-border-strong);',
+      '    border-radius: var(--wbk-radius-lg);',
+      '    background: var(--wbk-bg-surface);',
+      '    padding: 14px 16px;',
+      '  }',
+      '  .wbk-settings { display: flex; flex-direction: column; gap: 14px; }',
+      '  .wbk-section {',
+      '    display: flex; flex-direction: column; gap: 10px;',
+      '    border: 1px solid var(--wbk-border);',
+      '    border-radius: var(--wbk-radius-lg);',
+      '    background: var(--wbk-bg-surface);',
+      '    padding: 14px 16px;',
+      '  }',
+      '  .wbk-subblock {',
+      '    display: flex; flex-direction: column; gap: 8px;',
+      '    border: 1px solid var(--wbk-border);',
+      '    border-radius: var(--wbk-radius-md);',
+      '    background: var(--wbk-bg-subtle);',
+      '    padding: 10px 12px;',
+      '  }',
+      '  .wbk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }',
+      '  .wbk-head-spacer { margin-inline-start: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }',
+      '  .wbk-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 22px; letter-spacing: -0.01em; text-wrap: balance; }',
+      '  .wbk-section-title { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--wbk-text); }',
+      '  .wbk-subtitle { color: var(--wbk-text-muted); font-size: 12px; line-height: 18px; }',
+      '  .wbk-hint { color: var(--wbk-text-muted); font-size: 12px; line-height: 18px; }',
+      '  .wbk-facts {',
+      '    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;',
+      '    color: var(--wbk-text-secondary); font-size: 12px; line-height: 18px;',
+      '    font-variant-numeric: tabular-nums;',
+      '  }',
+      '  .wbk-rows { display: flex; flex-direction: column; }',
+      '  .wbk-row {',
+      '    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;',
+      '    gap: 6px 12px; padding: 8px 4px; border-radius: var(--wbk-radius-sm);',
+      '    transition: background-color 140ms ease;',
+      '  }',
+      '  .wbk-row:not(:first-child) { border-top: 1px solid var(--wbk-border); border-top-left-radius: 0; border-top-right-radius: 0; }',
+      '  .wbk-stacked-row {',
+      '    display: flex; flex-direction: column; gap: 5px; padding: 9px 6px;',
+      '    border-radius: var(--wbk-radius-sm); transition: background-color 140ms ease;',
+      '  }',
+      '  .wbk-stacked-row:not(:first-child) { border-top: 1px solid var(--wbk-border); border-top-left-radius: 0; border-top-right-radius: 0; }',
+      '  .wbk-account-row--active {',
+      '    background: color-mix(in oklab, var(--wbk-brand) 6%, transparent);',
+      '    padding-inline: 10px;',
+      '    border-radius: var(--wbk-radius-md);',
+      '  }',
+      '  .wbk-model-list {',
+      '    display: flex; flex-direction: column; max-height: 480px; overflow-y: auto;',
+      '    border: 1px solid var(--wbk-border); border-radius: var(--wbk-radius-md);',
+      '    background: var(--wbk-bg-surface); padding: 2px 6px;',
+      '    scrollbar-width: thin; scrollbar-color: var(--wbk-border-strong) transparent;',
+      '  }',
+      '  .wbk-model-row {',
+      '    display: flex; flex-direction: column; gap: 4px; padding: 8px 6px;',
+      '    border-radius: var(--wbk-radius-sm); transition: background-color 140ms ease;',
+      '  }',
+      '  .wbk-model-row:not(:first-child) { border-top: 1px solid var(--wbk-border); border-top-left-radius: 0; border-top-right-radius: 0; }',
+      '  .wbk-model-row:hover { background: var(--wbk-bg-subtle); }',
+      '  .wbk-model-row--muted { opacity: 0.62; }',
+      '  .wbk-model-meta {',
+      '    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;',
+      '    padding-inline-start: 22px; font-size: 11.5px; line-height: 17px;',
+      '    color: var(--wbk-text-muted); font-variant-numeric: tabular-nums;',
+      '  }',
+      '  .wbk-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }',
+      '  .wbk-row-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }',
+      '  .wbk-inline { display: inline-flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }',
+      '  .wbk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }',
+      '  .wbk-model-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; justify-content: flex-end; }',
+      '  .wbk-pill {',
+      '    display: inline-flex; align-items: center; gap: 5px;',
+      '    border: 1px solid var(--wbk-border); border-radius: 999px;',
+      '    background: var(--wbk-bg-subtle); color: var(--wbk-text-secondary);',
+      '    padding: 1px 8px; font-size: 11px; font-weight: 500; line-height: 17px;',
+      '    white-space: nowrap; font-variant-numeric: tabular-nums;',
+      '  }',
+      '  .wbk-pill--ok { color: var(--wbk-ok); background: var(--wbk-ok-soft); border-color: var(--wbk-ok-border); }',
+      '  .wbk-pill--warn { color: var(--wbk-warn); background: var(--wbk-warn-soft); border-color: var(--wbk-warn-border); }',
+      '  .wbk-pill--err { color: var(--wbk-err); background: var(--wbk-err-soft); border-color: var(--wbk-err-border); }',
+      '  .wbk-pill--brand { color: var(--wbk-brand); background: var(--wbk-brand-soft); border-color: var(--wbk-brand-border); }',
+      '  .wbk-pill--muted { color: var(--wbk-text-muted); background: transparent; border-color: var(--wbk-border); }',
+      '  .wbk-pill--metric { color: var(--wbk-text); background: var(--wbk-bg-subtle); border-color: var(--wbk-border-strong); font-weight: 600; }',
+      '  .wbk-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }',
+      '  .wbk-dot--on { background: var(--wbk-ok); }',
+      '  .wbk-dot--off { background: var(--wbk-text-muted); }',
+      '  .wbk-btn {',
+      '    display: inline-flex; align-items: center; justify-content: center; gap: 5px;',
+      '    min-block-size: 28px; padding: 0 11px;',
+      '    border: 1px solid var(--wbk-border-strong); border-radius: var(--wbk-radius-md);',
+      '    background: var(--wbk-bg-elevated); color: var(--wbk-text);',
+      '    font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap;',
+      '    cursor: pointer; text-decoration: none; user-select: none;',
+      '    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 100ms ease;',
+      '  }',
+      '  .wbk-btn:hover:not(:disabled) { background: var(--wbk-bg-hover); border-color: var(--wbk-text-muted); }',
+      '  .wbk-btn:active:not(:disabled) { transform: translateY(0.5px); }',
+      '  .wbk-btn:disabled { opacity: 0.5; cursor: not-allowed; }',
+      '  .wbk-btn--sm { min-block-size: 24px; padding: 0 8px; font-size: 11.5px; border-radius: var(--wbk-radius-sm); }',
+      '  .wbk-btn--primary {',
+      '    background: var(--wbk-brand); border-color: var(--wbk-brand); color: var(--wbk-brand-fg);',
+      '  }',
+      '  .wbk-btn--primary:hover:not(:disabled) {',
+      '    background: color-mix(in oklab, var(--wbk-brand) 88%, black);',
+      '    border-color: color-mix(in oklab, var(--wbk-brand) 88%, black);',
+      '  }',
+      '  .wbk-btn--danger:hover:not(:disabled) {',
+      '    background: var(--wbk-err-soft); border-color: var(--wbk-err-border); color: var(--wbk-err);',
+      '  }',
+      '  .wbk-file-label {',
+      '    position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px;',
+      '    min-block-size: 28px; padding: 0 11px;',
+      '    border: 1px solid var(--wbk-border-strong); border-radius: var(--wbk-radius-md);',
+      '    background: var(--wbk-bg-elevated); color: var(--wbk-text);',
+      '    font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; user-select: none;',
+      '    transition: background-color 140ms ease, border-color 140ms ease;',
+      '  }',
+      '  .wbk-file-label:hover { background: var(--wbk-bg-hover); border-color: var(--wbk-text-muted); }',
+      '  .wbk-file-label:focus-within { outline: 2px solid var(--wbk-brand); outline-offset: 2px; }',
+      '  .wbk-sr-only {',
+      '    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;',
+      '    overflow: hidden; clip-path: inset(50%); border: 0; white-space: nowrap;',
+      '  }',
+      '  .wbk-seg {',
+      '    display: inline-flex; align-items: center; gap: 2px; padding: 2px;',
+      '    border: 1px solid var(--wbk-border); border-radius: 999px;',
+      '    background: var(--wbk-bg-subtle);',
+      '  }',
+      '  .wbk-seg-btn {',
+      '    min-block-size: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px;',
+      '    background: transparent; color: var(--wbk-text-secondary);',
+      '    font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer;',
+      '    font-variant-numeric: tabular-nums;',
+      '    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;',
+      '  }',
+      '  .wbk-seg-btn:hover:not(:disabled):not(.wbk-seg-active) { color: var(--wbk-text); background: var(--wbk-bg-hover); }',
+      '  .wbk-seg-btn:disabled { opacity: 0.48; cursor: not-allowed; }',
+      '  .wbk-seg-active {',
+      '    background: var(--wbk-bg-surface); color: var(--wbk-text); font-weight: 600;',
+      '    border-color: var(--wbk-border-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);',
+      '  }',
+      '  .wbk-seg--compact .wbk-seg-btn { min-block-size: 20px; padding: 0 7px; font-size: 11px; }',
+      '  .wbk-switch {',
+      '    display: inline-flex; align-items: center; gap: 7px;',
+      '    min-block-size: 28px; padding: 0 4px; border: none; background: transparent;',
+      '    color: var(--wbk-text); font: inherit; font-size: 12px; font-weight: 500;',
+      '    cursor: pointer; user-select: none; border-radius: var(--wbk-radius-sm);',
+      '  }',
+      '  .wbk-switch:disabled { opacity: 0.5; cursor: not-allowed; }',
+      '  .wbk-switch-track {',
+      '    position: relative; display: inline-flex; align-items: center;',
+      '    width: 32px; height: 18px; padding: 2px; border-radius: 999px;',
+      '    background: var(--wbk-border-strong);',
+      '    transition: background-color 160ms ease;',
+      '  }',
+      '  .wbk-switch[aria-checked="true"] .wbk-switch-track { background: var(--wbk-brand); }',
+      '  .wbk-switch-thumb {',
+      '    width: 14px; height: 14px; border-radius: 50%; background: #ffffff;',
+      '    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);',
+      '    transform: translateX(0); transition: transform 160ms ease;',
+      '  }',
+      '  .wbk-switch[aria-checked="true"] .wbk-switch-thumb { transform: translateX(14px); }',
+      '  .wbk-check {',
+      '    display: inline-flex; align-items: center; gap: 5px; font-size: 12px;',
+      '    color: var(--wbk-text-secondary); white-space: nowrap; cursor: pointer; user-select: none;',
+      '  }',
+      '  .wbk-check--disabled { opacity: 0.52; cursor: not-allowed; }',
+      '  .wbk-checkbox { width: 14px; height: 14px; margin: 0; cursor: pointer; accent-color: var(--wbk-brand); flex: none; }',
+      '  .wbk-checkbox:disabled { cursor: not-allowed; }',
+      '  .wbk-textarea {',
+      '    width: 100%; min-height: 104px; resize: vertical;',
+      '    border: 1px solid var(--wbk-border-strong); border-radius: var(--wbk-radius-md);',
+      '    background: var(--wbk-bg-subtle); color: var(--wbk-text);',
+      '    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;',
+      '    font-size: 12px; line-height: 18px; padding: 8px 10px;',
+      '    transition: border-color 140ms ease, background-color 140ms ease;',
+      '  }',
+      '  .wbk-textarea:focus { background: var(--wbk-bg-surface); border-color: var(--wbk-brand); }',
+      '  .wbk-select {',
+      '    min-block-size: 28px; border: 1px solid var(--wbk-border-strong); border-radius: var(--wbk-radius-md);',
+      '    background: var(--wbk-bg-surface); color: var(--wbk-text);',
+      '    font: inherit; font-size: 12px; padding: 0 8px; cursor: pointer;',
+      '  }',
+      '  .wbk-banner {',
+      '    margin: 0; padding: 8px 11px; border-radius: var(--wbk-radius-md);',
+      '    border: 1px solid var(--wbk-border); background: var(--wbk-bg-subtle);',
+      '    font-size: 12px; line-height: 18px; overflow-wrap: anywhere;',
+      '  }',
+      '  .wbk-banner--ok { color: var(--wbk-ok); background: var(--wbk-ok-soft); border-color: var(--wbk-ok-border); }',
+      '  .wbk-banner--warn { color: var(--wbk-warn); background: var(--wbk-warn-soft); border-color: var(--wbk-warn-border); }',
+      '  .wbk-banner--err { color: var(--wbk-err); background: var(--wbk-err-soft); border-color: var(--wbk-err-border); }',
+      '  .wbk-note {',
+      '    display: flex; flex-direction: column; gap: 3px;',
+      '    border: 1px solid var(--wbk-border); border-radius: var(--wbk-radius-md);',
+      '    background: var(--wbk-bg-subtle); padding: 9px 12px; font-size: 12px; line-height: 18px;',
+      '  }',
+      '  .wbk-breakdown {',
+      '    display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow-y: auto;',
+      '    margin-top: 2px; border: 1px solid var(--wbk-border); border-radius: var(--wbk-radius-md);',
+      '    background: var(--wbk-bg-subtle); padding: 8px 10px;',
+      '    scrollbar-width: thin; scrollbar-color: var(--wbk-border-strong) transparent;',
+      '  }',
+      '  .wbk-breakdown-row {',
+      '    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;',
+      '    gap: 4px 12px; font-size: 11.5px; line-height: 17px; color: var(--wbk-text-secondary);',
+      '    font-variant-numeric: tabular-nums;',
+      '  }',
+      '  .wbk-breakdown-name { color: var(--wbk-text); font-weight: 500; min-width: 0; overflow-wrap: anywhere; }',
+      '  .wbk-credits-pill {',
+      '    display: inline-flex; align-items: center; gap: 6px; min-block-size: 24px;',
+      '    border: 1px solid var(--wbk-border); border-radius: 999px;',
+      '    background: var(--wbk-bg-subtle); color: var(--wbk-text-secondary);',
+      '    padding: 0 9px; font-size: 11.5px; font-weight: 500; line-height: 1;',
+      '    white-space: nowrap; font-variant-numeric: tabular-nums;',
+      '    transition: border-color 140ms ease, color 140ms ease;',
+      '  }',
+      '  .wbk-credits-pill:hover { border-color: var(--wbk-border-strong); color: var(--wbk-text); }',
+      '  .wbk-menu-row {',
+      '    display: flex; align-items: center; justify-content: space-between; gap: 10px;',
+      '    min-width: 100%; min-block-size: 36px; padding: 2px 8px;',
+      '  }',
+      '  .wbk-link { color: var(--wbk-brand); overflow-wrap: anywhere; font-size: 12px; text-underline-offset: 2px; }',
+      '  .wbk-root :where(button, a, select, textarea, input):focus-visible {',
+      '    outline: 2px solid var(--wbk-brand); outline-offset: 2px;',
+      '  }',
+      '  @media (pointer: coarse) {',
+      '    .wbk-btn, .wbk-file-label, .wbk-select { min-block-size: 34px; }',
+      '    .wbk-btn--sm, .wbk-seg-btn { min-block-size: 28px; }',
+      '  }',
+      '  @media (prefers-reduced-motion: reduce) {',
+      '    .wbk-root, .wbk-root * { transition: none !important; }',
+      '  }',
+      '  @media (forced-colors: active) {',
+      '    .wbk-pill, .wbk-btn, .wbk-seg, .wbk-banner, .wbk-credits-pill { border: 1px solid CanvasText; }',
+      '    .wbk-seg-active { border: 2px solid Highlight; }',
+      '    .wbk-dot--on, .wbk-switch[aria-checked="true"] .wbk-switch-track { background: Highlight; }',
+      '    .wbk-switch-thumb { background: Canvas; border: 1px solid CanvasText; }',
+      '  }',
+      '}'
+    ].join('\n');
+
+    /** Mount the scoped stylesheet once in real browsers; no-op in headless tests. */
+    function mountStyles() {
+      if (typeof document === 'undefined' || !document || !document.head || typeof document.createElement !== 'function') {
+        return function noop() {};
+      }
+      const existing = typeof document.getElementById === 'function' ? document.getElementById(STYLE_TAG_ID) : null;
+      if (existing !== null) {
+        existing.textContent = WORKBUDDY_KIT_CSS;
+        return function noop() {};
+      }
+      const styleEl = document.createElement('style');
+      styleEl.id = STYLE_TAG_ID;
+      styleEl.textContent = WORKBUDDY_KIT_CSS;
+      document.head.appendChild(styleEl);
+      return function unmount() {
+        if (typeof styleEl.remove === 'function') styleEl.remove();
+      };
+    }
+
+    /** Small inline chevron for expandable credit breakdowns. */
+    function chevronIcon(open) {
+      return h('svg', {
+        width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none',
+        'aria-hidden': true,
+        style: { flex: 'none', transform: open ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 140ms ease' }
+      }, h('path', {
+        d: 'M2.5 4.25L6 7.75l3.5-3.5',
+        stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round'
+      }));
+    }
+
     const styles = {
-      card: {
-        boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '10px',
-        border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-lg, 10px)',
-        background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)',
-        padding: '12px 14px', fontSize: '13px', lineHeight: '20px'
-      },
       summary: {
         display: 'inline-flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '6px',
-        color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px'
-      },
-      head: { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '8px' },
-      title: { margin: 0, fontSize: '14px', fontWeight: 500, lineHeight: '22px' },
-      subtitle: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '12px', lineHeight: '18px' },
-      headSpacer: { marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '8px' },
-      sectionTitle: { fontSize: '13px', fontWeight: 500, lineHeight: '20px' },
-      rows: { display: 'flex', flexDirection: 'column' },
-      row: {
-        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-        gap: '4px 12px', borderTop: '0.5px solid var(--dsw-alias-border-l2)', padding: '6px 0'
-      },
-      // Account and transform rows stack their head and their detail line, so a
-      // long note or effect sentence wraps under the title instead of squeezing it.
-      stackedRow: {
-        display: 'flex', flexDirection: 'column', gap: '2px',
-        borderTop: '0.5px solid var(--dsw-alias-border-l2)', padding: '6px 0'
-      },
-      rowHead: {
-        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 12px'
-      },
-      rowTitle: { display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 500, minWidth: 0 },
-      facts: {
-        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px',
-        color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px'
+        color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px',
+        fontVariantNumeric: 'tabular-nums'
       },
       noteFact: {
         color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', lineHeight: '18px', overflowWrap: 'anywhere'
       },
-      inlineRow: { display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
-      pill: {
-        display: 'inline-flex', alignItems: 'center', gap: '5px', border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: '999px', padding: '0 8px', fontSize: '11px', lineHeight: '18px', whiteSpace: 'nowrap'
-      },
-      dotOn: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-state-success-primary, #2da44e)' },
-      dotOff: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-label-tertiary)' },
-      stateApplied: { color: 'var(--dsw-alias-state-success-primary, #2da44e)' },
-      stateReady: { color: 'var(--dsw-alias-state-warn-primary, #9a6700)' },
-      stateUnsupported: { color: 'var(--dsw-alias-state-error-primary, #d1242f)' },
-      stateMissing: { color: 'var(--dsw-alias-label-tertiary)' },
-      login: {
-        display: 'flex', flexDirection: 'column', gap: '10px',
-        border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: 'var(--dsw-radius-lg, 10px)',
-        background: 'var(--dsw-alias-bg-layer-1)', padding: '12px 14px'
-      },
-      hint: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '12px', lineHeight: '18px' },
-      actions: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' },
-      action: {
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '28px',
-        border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-md, 8px)',
-        background: 'var(--dsw-alias-bg-layer-3, transparent)', color: 'var(--dsw-alias-label-primary)',
-        font: 'inherit', fontSize: '12px', cursor: 'pointer', padding: '0 10px', textDecoration: 'none'
-      },
-      primary: {
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '28px',
-        border: '0.5px solid var(--dsw-alias-brand-primary, #1f6feb)', borderRadius: 'var(--dsw-radius-md, 8px)',
-        background: 'var(--dsw-alias-brand-primary, #1f6feb)', color: 'var(--dsw-alias-label-primary-foreground, #fff)',
-        font: 'inherit', fontSize: '12px', cursor: 'pointer', padding: '0 12px'
-      },
-      disabled: { color: 'var(--dsw-alias-label-tertiary)', opacity: '0.6', cursor: 'default' },
-      link: { color: 'var(--dsw-alias-brand-primary, #1f6feb)', overflowWrap: 'anywhere', fontSize: '12px' },
-      note: {
-        display: 'flex', flexDirection: 'column', gap: '2px', border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-2)',
-        padding: '8px 10px', fontSize: '12px', lineHeight: '18px'
-      },
-      noteTitle: { fontWeight: 500, color: 'var(--dsw-alias-label-primary)' },
+      noteTitle: { fontWeight: 600, color: 'var(--dsw-alias-label-primary)' },
       noteBody: { color: 'var(--dsw-alias-label-secondary)' },
-      section: {
-        display: 'flex', flexDirection: 'column', gap: '10px',
-        border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: 'var(--dsw-radius-lg, 10px)',
-        background: 'var(--dsw-alias-bg-layer-1)', padding: '12px 14px'
-      },
-      textarea: {
-        boxSizing: 'border-box', width: '100%', minHeight: '96px', resize: 'vertical',
-        border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-md, 8px)',
-        background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)',
-        font: 'inherit', fontSize: '12px', lineHeight: '18px', padding: '6px 8px'
-      },
-      select: {
-        height: '28px', border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-md, 8px)',
-        background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', font: 'inherit',
-        fontSize: '12px', padding: '0 6px'
-      },
-      fileLabel: {
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '28px',
-        border: '0.5px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-md, 8px)',
-        fontSize: '12px', cursor: 'pointer', padding: '0 10px'
-      },
       ok: { color: 'var(--dsw-alias-state-success-primary, #2da44e)', fontSize: '12px', lineHeight: '18px' },
-      warn: { color: 'var(--dsw-alias-state-warn-primary, #9a6700)', fontSize: '12px', lineHeight: '18px' },
+      warn: { color: 'var(--dsw-alias-state-warn-primary, #b45309)', fontSize: '12px', lineHeight: '18px' },
       error: { color: 'var(--dsw-alias-state-error-primary, #d1242f)', fontSize: '12px', lineHeight: '18px' },
       problems: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '11px', lineHeight: '16px', overflowWrap: 'anywhere' },
-      // Loader diagnostics are raw error text; a monospace face keeps paths and
-      // identifiers readable without pretending to be body copy.
       diagnostic: {
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
         fontSize: '11px', lineHeight: '16px', overflowWrap: 'anywhere',
         color: 'var(--dsw-alias-label-tertiary)'
       },
-      // The compatibility block sits inside a section, so it lifts itself onto
-      // the base layer instead of repeating the section's own background.
-      compatBlock: {
-        display: 'flex', flexDirection: 'column', gap: '8px',
-        border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: 'var(--dsw-radius-md, 8px)',
-        background: 'var(--dsw-alias-bg-layer-1)', padding: '10px 12px'
-      },
-      segmented: {
-        display: 'inline-flex', alignItems: 'stretch', border: '0.5px solid var(--dsw-alias-border-l3)',
-        borderRadius: '999px', overflow: 'hidden', background: 'var(--dsw-alias-bg-layer-1)'
-      },
-      segment: {
-        height: '28px', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
-        font: 'inherit', fontSize: '12px', cursor: 'pointer', padding: '0 12px'
-      },
-      segmentActive: {
-        height: '28px', border: 'none', background: 'var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-3))',
-        color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: '12px', fontWeight: 500,
-        cursor: 'pointer', padding: '0 12px'
-      },
-      settings: { display: 'flex', flexDirection: 'column', gap: '14px' },
-      // Model row: name + badges on the left, a muted context line under it, the
-      // switch on the right — the same row rhythm the account rows use.
-      modelRow: {
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
-        borderTop: '0.5px solid var(--dsw-alias-border-l2)', padding: '6px 0'
-      },
-      modelRowMuted: { opacity: '0.6' },
-      modelMain: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: '1 1 auto' },
       modelNameLine: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' },
-      modelContext: { fontSize: '12px', lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)' },
-      modelRight: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' },
-      checkLine: {
-        display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px',
-        color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap'
-      },
-      checkbox: {
-        width: '14px', height: '14px', margin: 0, cursor: 'pointer',
-        accentColor: 'var(--dsw-alias-brand-primary, #1f6feb)'
-      },
-      dotBrand: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-brand-primary, #1f6feb)' },
-      badgeAccent: { color: 'var(--dsw-alias-brand-primary, #1f6feb)' },
-      creditPill: {
-        display: 'inline-flex', alignItems: 'center', gap: '5px',
-        border: '0.5px solid var(--dsw-alias-border-l2)', borderRadius: '999px',
-        padding: '0 8px', fontSize: '11px', lineHeight: '18px',
-        color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap'
-      },
-      // One account can carry 65 package rows; the aggregated list must scroll
-      // instead of stretching the account row.
-      breakdown: {
-        display: 'flex', flexDirection: 'column', gap: '2px', maxHeight: '220px', overflowY: 'auto',
-        border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: 'var(--dsw-radius-sm, 6px)', padding: '4px 8px'
-      },
-      breakdownLine: { fontSize: '11px', lineHeight: '16px', color: 'var(--dsw-alias-label-secondary)', overflowWrap: 'anywhere' },
-      // The model list is the only part of the settings page that can be long.
-      modelList: { display: 'flex', flexDirection: 'column', maxHeight: '260px', overflowY: 'auto' },
-      menuRow: {
-        boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        gap: '8px', minWidth: '100%', minHeight: '34px', padding: '0 8px',
-        color: 'var(--dsw-alias-label-primary)', fontSize: '13px', lineHeight: '20px'
-      },
-      menuLabel: { minWidth: 0, whiteSpace: 'nowrap' },
-      menuSegments: {
-        display: 'inline-flex', alignItems: 'stretch', border: '0.5px solid var(--dsw-alias-border-l3)',
-        borderRadius: '999px', overflow: 'hidden', background: 'var(--dsw-alias-bg-layer-1)'
-      },
-      menuSegment: {
-        height: '22px', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
-        font: 'inherit', fontSize: '11px', cursor: 'pointer', padding: '0 8px'
-      },
-      menuSegmentActive: {
-        height: '22px', border: 'none', background: 'var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-3))',
-        color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: '11px', fontWeight: 500,
-        cursor: 'pointer', padding: '0 8px'
-      }
+      menuLabel: { minWidth: 0, whiteSpace: 'nowrap', fontWeight: 500 }
     };
 
     /**
@@ -1168,12 +1320,12 @@ window.__ModuleLoader__.load({
       })[0];
     }
 
-    /** Colour for a transform state. */
-    function stateStyle(state) {
-      if (state === 'applied') return styles.stateApplied;
-      if (state === 'ready') return styles.stateReady;
-      if (state === 'unsupported') return styles.stateUnsupported;
-      return styles.stateMissing;
+    /** Tone suffix for a transform state. */
+    function stateTone(state) {
+      if (state === 'applied') return 'ok';
+      if (state === 'ready') return 'warn';
+      if (state === 'unsupported') return 'err';
+      return 'muted';
     }
 
     /** Localized label for a transform state. */
@@ -1477,38 +1629,38 @@ window.__ModuleLoader__.load({
         }));
       }
       const body = [
-        h('span', { key: 'title', style: styles.sectionTitle }, t('modeTitle')),
-        h('span', { key: 'facts', style: styles.facts }, facts.join(' · '))
+        h('span', { key: 'title', className: 'wbk-section-title' }, t('modeTitle')),
+        h('span', { key: 'facts', className: 'wbk-facts' }, facts.join(' · '))
       ];
 
       if (mode === 'companion') {
-        body.push(h('span', { key: 'companion-extra', style: styles.hint }, t('modeCompanionExtra')));
+        body.push(h('span', { key: 'companion-extra', className: 'wbk-hint' }, t('modeCompanionExtra')));
       }
 
       if (mode === 'vendor') {
         const state = typeof vendor.state === 'string' ? vendor.state : 'idle';
-        body.push(h('div', { key: 'vendor-state', style: styles.inlineRow },
-          h('span', { style: [styles.pill, vendorStateStyle(state)] }, vendorStateLabel(t, state)),
+        body.push(h('div', { key: 'vendor-state', className: 'wbk-inline' },
+          h('span', { className: 'wbk-pill wbk-pill--' + vendorStateTone(state) }, vendorStateLabel(t, state)),
           typeof vendor.at === 'string' && vendor.at !== ''
-            ? h('span', { style: styles.facts }, tf(t, 'vendorAt', { at: vendor.at })) : null));
+            ? h('span', { className: 'wbk-facts' }, tf(t, 'vendorAt', { at: vendor.at })) : null));
         // `note` and `error` are the Host's own sentences about the mount attempt;
         // they are diagnostics, not dictionary copy.
         if (typeof vendor.note === 'string' && vendor.note !== '') {
-          body.push(h('span', { key: 'vendor-note', style: styles.hint }, vendor.note));
+          body.push(h('span', { key: 'vendor-note', className: 'wbk-hint' }, vendor.note));
         }
         if (typeof vendor.error === 'string' && vendor.error !== '') {
-          body.push(h('p', { key: 'vendor-error', style: styles.error, role: 'status' }, vendor.error));
+          body.push(h('p', { key: 'vendor-error', className: 'wbk-banner wbk-banner--err', role: 'status' }, vendor.error));
         }
       }
 
       if (mode === 'gateway') {
         const probe = asRecord(gateway.probe) ? gateway.probe : null;
-        body.push(h('span', { key: 'gateway-owned', style: styles.hint }, t('gatewayOwnedNote')));
+        body.push(h('span', { key: 'gateway-owned', className: 'wbk-hint' }, t('gatewayOwnedNote')));
         if (gateway.baseUrl === undefined) {
           body.push(h('span', { key: 'gateway-missing', style: styles.warn }, t('gatewayUnavailable')));
         }
         if (probe === null) {
-          body.push(h('span', { key: 'probe-never', style: styles.hint }, t('gatewayProbeNever')));
+          body.push(h('span', { key: 'probe-never', className: 'wbk-hint' }, t('gatewayProbeNever')));
         } else {
           const modelCount = Array.isArray(probe.models) ? probe.models.length : 0;
           const ok = probe.ok === true;
@@ -1517,24 +1669,24 @@ window.__ModuleLoader__.load({
               ? tf(t, 'gatewayProbeOk', { count: modelCount })
               : tf(t, 'gatewayProbeFailed', { message: shownText(probe.error === null ? 'HTTP ' + String(probe.status) : probe.error) })));
           if (typeof probe.at === 'string' && probe.at !== '') {
-            body.push(h('span', { key: 'probe-at', style: styles.facts }, tf(t, 'gatewayProbeAt', { at: probe.at })));
+            body.push(h('span', { key: 'probe-at', className: 'wbk-facts' }, tf(t, 'gatewayProbeAt', { at: probe.at })));
           }
         }
         if (gateway.hasKey === false) {
           body.push(h('span', { key: 'key-hint', style: styles.warn }, tf(t, 'gatewayKeyHint', { env: shownText(gateway.apiKeyEnv) })));
         }
-        body.push(h('div', { key: 'actions', style: styles.actions },
+        body.push(h('div', { key: 'actions', className: 'wbk-actions' },
           h('button', {
-            key: 'probe', type: 'button', style: styles.action,
+            key: 'probe', type: 'button', className: 'wbk-btn',
             disabled: key === undefined || busy !== null, onClick: probeNow
           }, busy === 'probe' ? t('gatewayProbeBusy') : t('gatewayProbe')),
           h('button', {
-            key: 'apply', type: 'button', style: styles.primary,
+            key: 'apply', type: 'button', className: 'wbk-btn wbk-btn--primary',
             disabled: key === undefined || busy !== null,
             onClick: function onClick() { applyNow(false); }
           }, busy === 'apply' ? t('gatewayApplyBusy') : t('gatewayApply')),
           h('button', {
-            key: 'remove', type: 'button', style: styles.action,
+            key: 'remove', type: 'button', className: 'wbk-btn wbk-btn--danger',
             disabled: key === undefined || busy !== null,
             onClick: function onClick() { applyNow(true); }
           }, busy === 'remove' ? t('gatewayRemoveBusy') : t('gatewayRemove'))));
@@ -1542,15 +1694,15 @@ window.__ModuleLoader__.load({
 
       // The trade-off, one sentence per mode, plus the one thing the card cannot
       // do for the reader: change the mode itself.
-      body.push(h('span', { key: 'tradeoff', style: styles.hint },
+      body.push(h('span', { key: 'tradeoff', className: 'wbk-hint' },
         mode === 'vendor' ? t('modeVendorNote') : mode === 'gateway' ? t('modeGatewayNote') : t('modeCompanionNote')));
-      body.push(h('span', { key: 'switch', style: styles.hint }, t('modeSwitchNote')));
+      body.push(h('span', { key: 'switch', className: 'wbk-hint' }, t('modeSwitchNote')));
       if (note !== null) {
-        body.push(h('p', { key: 'note', style: note.tone === 'warn' ? styles.warn : styles.ok, role: 'status' }, note.text));
+        body.push(h('p', { key: 'note', className: note.tone === 'warn' ? 'wbk-banner wbk-banner--warn' : 'wbk-banner wbk-banner--ok', role: 'status' }, note.text));
       }
-      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
+      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
 
-      return h('div', { key: 'mode', style: styles.section, 'data-workbuddy-kit-mode': true }, body);
+      return h('div', { key: 'mode', className: 'wbk-section', 'data-workbuddy-kit-mode': true }, body);
     }
 
     /**
@@ -1694,11 +1846,11 @@ window.__ModuleLoader__.load({
       };
 
       const scopeControl = function scopeControl(region, id, current) {
-        return h('span', { style: styles.segmented }, ['free', 'all'].map(function each(scope) {
+        return h('span', { className: 'wbk-seg' }, ['free', 'all'].map(function each(scope) {
           const active = current === scope;
           return h('button', {
             key: 'scope-' + scope, type: 'button',
-            style: disabled ? { ...styles.segment, ...styles.disabled } : active ? styles.segmentActive : styles.segment,
+            className: active ? 'wbk-seg-btn wbk-seg-active' : 'wbk-seg-btn',
             'aria-pressed': active,
             'aria-label': tf(t, 'settingsScopeAria', {
               region: regionLabel(t, id),
@@ -1835,20 +1987,20 @@ window.__ModuleLoader__.load({
         const name = typeof model.name === 'string' && model.name !== '' ? model.name : modelId;
         const badges = [];
         if (isFreeModel(model)) {
-          badges.push(h('span', { key: 'free', style: [styles.pill, styles.stateApplied] }, t('settingsFree')));
+          badges.push(h('span', { key: 'free', className: 'wbk-pill wbk-pill--ok' }, t('settingsFree')));
         } else if (typeof model.credits === 'string' && model.credits.trim() !== '') {
-          badges.push(h('span', { key: 'rate', style: styles.pill }, tf(t, 'modelRate', { rate: model.credits.trim() })));
+          badges.push(h('span', { key: 'rate', className: 'wbk-pill' }, tf(t, 'modelRate', { rate: model.credits.trim() })));
         } else {
-          badges.push(h('span', { key: 'rate', style: styles.pill }, t('modelRateUnknown')));
+          badges.push(h('span', { key: 'rate', className: 'wbk-pill wbk-pill--muted' }, t('modelRateUnknown')));
         }
         const promo = Array.isArray(model.badges)
           ? model.badges.filter(function keep(label) { return typeof label === 'string' && label !== ''; })
           : [];
         promo.forEach(function eachPromo(label) {
-          badges.push(h('span', { key: 'promo-' + label, style: [styles.pill, styles.badgeAccent] }, label));
+          badges.push(h('span', { key: 'promo-' + label, className: 'wbk-pill wbk-pill--brand' }, label));
         });
         if (!selectable) {
-          badges.push(h('span', { key: 'off', style: [styles.pill, styles.stateMissing] }, t('modelNotSelectable')));
+          badges.push(h('span', { key: 'off', className: 'wbk-pill wbk-pill--muted' }, t('modelNotSelectable')));
         }
 
         const declared = typeof model.contextWindowDeclared === 'number' && model.contextWindowDeclared > 0
@@ -1899,51 +2051,50 @@ window.__ModuleLoader__.load({
           const only = model.onlyReasoning === true;
           const can = model.canDisableThinking === true;
           if (only && can) {
-            return h('span', { key: 'thinking', style: styles.facts, title: t('modelThinkingOfferedTitle') }, t('modelThinkingOffered'));
+            return h('span', { key: 'thinking', className: 'wbk-pill wbk-pill--muted', title: t('modelThinkingOfferedTitle') }, t('modelThinkingOffered'));
           }
           if (only) {
-            return h('span', { key: 'thinking', style: styles.checkLine },
-              h('span', { style: [styles.pill, styles.badgeAccent] }, t('modelOnlyReasoning')),
-              h('span', { style: styles.facts }, t('modelOnlyReasoningNote')));
+            return h('span', { key: 'thinking', className: 'wbk-pill wbk-pill--brand', title: t('modelOnlyReasoningNote') }, t('modelOnlyReasoning'));
           }
           if (!can) {
-            return h('span', { key: 'thinking', style: styles.facts, title: t('modelThinkingLocked') }, t('modelThinkingLockedWord'));
+            return h('span', { key: 'thinking', className: 'wbk-pill wbk-pill--muted', title: t('modelThinkingLocked') }, t('modelThinkingLockedWord'));
           }
-          return h('span', { key: 'thinking', style: styles.facts }, t('modelThinkingAvailable'));
+          return h('span', { key: 'thinking', className: 'wbk-pill wbk-pill--muted' }, t('modelThinkingAvailable'));
         })();
+
+        const imagesDisabled = disabled || model.supportsImages !== true;
 
         return h('div', {
           key: 'model-' + id + '-' + modelId,
-          style: enabled && selectable ? styles.stackedRow : { ...styles.stackedRow, ...styles.modelRowMuted }
+          className: enabled && selectable ? 'wbk-model-row' : 'wbk-model-row wbk-model-row--muted'
         },
-          h('div', { style: styles.rowHead },
+          h('div', { className: 'wbk-row-head' },
             h('span', { style: styles.modelNameLine },
               h('input', {
                 key: 'enabled', type: 'checkbox',
+                className: 'wbk-checkbox',
                 checked: enabled,
                 disabled: disabled || !selectable,
                 title: tf(t, 'settingsModelAria', { model: name }),
                 'aria-label': tf(t, 'settingsModelAria', { model: name }),
-                style: disabled || !selectable ? { ...styles.checkbox, ...styles.disabled } : styles.checkbox,
                 onChange: function onChange() {
                   run({ action: 'setModelEnabled', model: modelId, enabled: !enabled, region: id }, 'model:' + id + ':' + modelId);
                 }
               }),
-              h('span', { style: styles.rowTitle }, name),
-              badges,
-              badges.length === 0 ? null : h('span', { key: 'dot', style: styles.dotBrand, 'aria-hidden': true })),
-            h('span', { style: styles.modelRight },
+              h('span', { className: 'wbk-row-title' }, name),
+              badges),
+            h('span', { className: 'wbk-model-controls' },
               h('label', {
                 key: 'images',
-                style: styles.checkLine,
+                className: imagesDisabled ? 'wbk-check wbk-check--disabled' : 'wbk-check',
                 title: model.supportsImages === true ? undefined : t('modelImagesUnsupported')
               },
                 h('input', {
                   type: 'checkbox',
+                  className: 'wbk-checkbox',
                   checked: model.imagesEnabled === true,
-                  disabled: disabled || model.supportsImages !== true,
+                  disabled: imagesDisabled,
                   title: model.supportsImages === true ? t('modelImages') : t('modelImagesUnsupported'),
-                  style: disabled || model.supportsImages !== true ? { ...styles.checkbox, ...styles.disabled } : styles.checkbox,
                   onChange: function onChange() {
                     run({ action: 'setModelImages', model: modelId, enabled: model.imagesEnabled !== true }, 'images:' + modelId);
                   }
@@ -1951,7 +2102,7 @@ window.__ModuleLoader__.load({
                 h('span', null, t('modelImages'))),
               thinkingNode,
               h('span', {
-                key: 'context', style: styles.menuSegments,
+                key: 'context', className: 'wbk-seg wbk-seg--compact',
                 role: 'radiogroup',
                 title: t('modelContextTierHint'),
                 'aria-label': t('modelContextTierLabel')
@@ -1964,7 +2115,7 @@ window.__ModuleLoader__.load({
                     'aria-checked': active,
                     'aria-label': tf(t, 'modelContextAria', { window: compactWindow(option.tokens) }),
                     disabled: blocked,
-                    style: blocked ? { ...styles.menuSegment, ...styles.disabled } : active ? styles.menuSegmentActive : styles.menuSegment,
+                    className: active ? 'wbk-seg-btn wbk-seg-active' : 'wbk-seg-btn',
                     onClick: function onClick() { chooseTier(option.value); }
                   }, compactWindow(option.tokens));
                 }),
@@ -1973,26 +2124,33 @@ window.__ModuleLoader__.load({
                   'aria-checked': currentTier === 'auto',
                   'aria-label': t('modelTierAuto'),
                   disabled: disabled || tierBusy !== null,
-                  style: disabled || tierBusy !== null ? { ...styles.menuSegment, ...styles.disabled } : currentTier === 'auto' ? styles.menuSegmentActive : styles.menuSegment,
+                  className: currentTier === 'auto' ? 'wbk-seg-btn wbk-seg-active' : 'wbk-seg-btn',
                   onClick: function onClick() { chooseTier('auto'); }
                 }, t('modelTierAuto'))),
               h('button', {
                 key: 'test', type: 'button',
-                style: rowBusy ? { ...styles.action, ...styles.disabled } : styles.action,
+                className: 'wbk-btn wbk-btn--sm',
                 disabled: rowBusy,
                 onClick: function onClick() { testOne(modelId, id, 'test'); }
               }, t('modelTest')),
               h('button', {
                 key: 'speed', type: 'button',
-                style: rowBusy ? { ...styles.action, ...styles.disabled } : styles.action,
+                className: 'wbk-btn wbk-btn--sm',
                 disabled: rowBusy,
                 onClick: function onClick() { testOne(modelId, id, 'speed'); }
               }, t('modelSpeed')))),
-          facts.length === 0 ? null : h('span', { style: styles.modelContext }, facts.join(' · ')),
-          selectable ? null : h('span', { style: styles.problems }, t('modelNotSelectableHint')),
-          result === undefined
-            ? null
-            : h('span', { style: result.tone === 'ok' ? styles.ok : result.tone === 'busy' ? styles.hint : styles.error }, result.text));
+          facts.length === 0 && result === undefined ? null : h('div', { className: 'wbk-model-meta' },
+            facts.length === 0 ? null : h('span', null, facts.join(' · ')),
+            result === undefined
+              ? null
+              : h('span', {
+                  className: result.tone === 'ok'
+                    ? 'wbk-pill wbk-pill--ok'
+                    : result.tone === 'busy'
+                      ? 'wbk-pill wbk-pill--brand'
+                      : 'wbk-pill wbk-pill--err'
+                }, result.text)),
+          selectable ? null : h('span', { style: { ...styles.problems, paddingInlineStart: '22px' } }, t('modelNotSelectableHint')));
       };
 
       // Offered+enabled first, then disabled-but-offered, then models the current
@@ -2037,13 +2195,16 @@ window.__ModuleLoader__.load({
 
       const stateLines = regions.map(function each(region, index) {
         const id = regionIdOf(region, index);
-        return h('span', { key: 'state-' + id, style: styles.facts },
-          tf(t, 'settingsRegionLine', {
-            region: regionLabel(t, id),
-            signedIn: region.signedIn === true ? t('signedIn') : t('signedOut'),
-            count: Array.isArray(region.accounts) ? region.accounts.length : 0,
-            scope: scopeLabel(t, typeof region.scope === 'string' ? region.scope : undefined)
-          }));
+        const signedIn = region.signedIn === true;
+        return h('div', { key: 'state-' + id, className: 'wbk-row' },
+          h('span', { className: 'wbk-row-title' }, regionLabel(t, id)),
+          h('span', { className: 'wbk-inline' },
+            h('span', { className: signedIn ? 'wbk-pill wbk-pill--ok' : 'wbk-pill wbk-pill--muted' },
+              h('span', { className: signedIn ? 'wbk-dot wbk-dot--on' : 'wbk-dot wbk-dot--off', 'aria-hidden': true }),
+              signedIn ? t('signedIn') : t('signedOut')),
+            h('span', { className: 'wbk-facts' },
+              tf(t, 'accountsCount', { count: Array.isArray(region.accounts) ? region.accounts.length : 0 }) + ' · ' +
+              scopeLabel(t, typeof region.scope === 'string' ? region.scope : undefined))));
       });
 
       // "已启用 {n} 个" counts distinct model ids, because the two regions share a
@@ -2067,22 +2228,22 @@ window.__ModuleLoader__.load({
         const id = regionIdOf(region, index);
         const models = orderedModels(region);
         const enabledHere = models.filter(function on(model) { return model.enabled !== false; }).length;
-        return h('div', { key: 'models-' + id, style: styles.stackedRow },
-          h('div', { style: styles.rowHead },
+        return h('div', { key: 'models-' + id, className: 'wbk-stacked-row' },
+          h('div', { className: 'wbk-row-head' },
             h('span', { style: styles.modelNameLine },
-              h('span', { style: styles.rowTitle }, regionLabel(t, id)),
-              h('span', { style: styles.facts }, tf(t, 'modelsEnabledCount', { count: enabledHere }))),
+              h('span', { className: 'wbk-row-title' }, regionLabel(t, id)),
+              h('span', { className: 'wbk-pill' }, tf(t, 'modelsEnabledCount', { count: enabledHere }))),
             scopeControl(region, id, scopeOf(region))),
           models.length === 0
-            ? h('span', { style: styles.hint }, t('settingsNoModels'))
-            : h('div', { style: styles.modelList }, models.map(function row(model) { return modelRow(region, id, model); })),
-          h('div', { style: styles.actions },
+            ? h('span', { className: 'wbk-hint' }, t('settingsNoModels'))
+            : h('div', { className: 'wbk-model-list' }, models.map(function row(model) { return modelRow(region, id, model); })),
+          h('div', { className: 'wbk-actions' },
             h('button', {
-              type: 'button', style: styles.action, disabled: disabled,
+              type: 'button', className: 'wbk-btn wbk-btn--sm', disabled: disabled,
               onClick: function onClick() { bulk(region, id, true); }
             }, t('settingsEnableAll')),
             h('button', {
-              type: 'button', style: styles.action, disabled: disabled,
+              type: 'button', className: 'wbk-btn wbk-btn--sm', disabled: disabled,
               onClick: function onClick() { bulk(region, id, false); }
             }, t('settingsDisableAll'))));
       });
@@ -2094,17 +2255,17 @@ window.__ModuleLoader__.load({
         ? regions.map(function idOf(region, index) { return regionIdOf(region, index); })
         : available ? [] : ['global', 'cn'];
 
-      return h('div', { style: styles.settings, 'data-workbuddy-kit-settings': true },
-        h('div', { style: styles.head },
-          h('h3', { style: styles.title }, t('settingsTitle')),
-          h('span', { style: styles.subtitle }, tf(t, 'modeFacts', { mode: modeName(t, mode) })),
-          h('span', { style: styles.headSpacer },
-            h('button', { type: 'button', style: styles.action, onClick: reloadAll }, t('refresh')))),
-        unavailable === null ? null : h('p', { style: styles.warn, role: 'status' }, unavailable),
-        stateLines.length === 0 ? null : h('div', { style: styles.section },
-          h('span', { key: 'title', style: styles.sectionTitle }, t('settingsStateTitle')),
-          stateLines),
-        mode === 'gateway' ? h('span', { key: 'gateway-owned', style: styles.hint }, t('gatewayOwnedNote')) : null,
+      return h('div', { className: 'wbk-root wbk-settings', 'data-workbuddy-kit-settings': true },
+        h('div', { className: 'wbk-head' },
+          h('h3', { className: 'wbk-title' }, t('settingsTitle')),
+          h('span', { className: 'wbk-pill wbk-pill--brand' }, tf(t, 'modeFacts', { mode: modeName(t, mode) })),
+          h('span', { className: 'wbk-head-spacer' },
+            h('button', { type: 'button', className: 'wbk-btn', onClick: reloadAll }, t('refresh')))),
+        unavailable === null ? null : h('p', { className: 'wbk-banner wbk-banner--warn', role: 'status' }, unavailable),
+        stateLines.length === 0 ? null : h('div', { className: 'wbk-section' },
+          h('span', { key: 'title', className: 'wbk-section-title' }, t('settingsStateTitle')),
+          h('div', { key: 'lines', className: 'wbk-rows' }, stateLines)),
+        mode === 'gateway' ? h('span', { key: 'gateway-owned', className: 'wbk-hint' }, t('gatewayOwnedNote')) : null,
         // Every region, signed in or not: a further sign-in only adds/updates one
         // account, so the control must stay reachable for a signed-in region.
         accountsVisible && key !== undefined && regions.length > 0
@@ -2122,69 +2283,73 @@ window.__ModuleLoader__.load({
           : null,
         accountsVisible ? h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }) : null,
         accountsVisible ? h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }) : null,
-        h('div', { style: styles.section },
-          h('div', { key: 'title-row', style: styles.head },
-            h('span', { key: 'title', style: styles.sectionTitle }, t('modelsTitle')),
-            h('span', { key: 'count', style: styles.facts }, tf(t, 'modelsEnabledCount', { count: enabledModelCount })),
-            h('span', { key: 'actions', style: styles.headSpacer },
+        h('div', { className: 'wbk-section' },
+          h('div', { key: 'title-row', className: 'wbk-head' },
+            h('span', { key: 'title', className: 'wbk-section-title' }, t('modelsTitle')),
+            h('span', { key: 'count', className: 'wbk-pill wbk-pill--metric' }, tf(t, 'modelsEnabledCount', { count: enabledModelCount })),
+            h('span', { key: 'actions', className: 'wbk-head-spacer' },
               h('button', {
-                key: 'refresh', type: 'button', style: styles.action,
+                key: 'refresh', type: 'button', className: 'wbk-btn wbk-btn--sm',
                 disabled: refreshingModels, onClick: refreshStatus
               }, refreshingModels ? t('modelRefreshBusy') : t('modelRefresh')),
               h('button', {
-                key: 'test-enabled', type: 'button', style: styles.action,
+                key: 'test-enabled', type: 'button', className: 'wbk-btn wbk-btn--sm',
                 disabled: disabled || bulkBusy !== null,
                 onClick: function onClick() { bulkTest('enabled', 'test'); }
               }, bulkBusy === null ? t('modelTestEnabled') : t('modelProbing')),
               h('button', {
-                key: 'test-all', type: 'button', style: styles.action,
+                key: 'test-all', type: 'button', className: 'wbk-btn wbk-btn--sm',
                 disabled: disabled || bulkBusy !== null,
                 onClick: function onClick() { bulkTest('all', 'test'); }
               }, t('modelTestAll')),
               h('button', {
-                key: 'speed-enabled', type: 'button', style: styles.action,
+                key: 'speed-enabled', type: 'button', className: 'wbk-btn wbk-btn--sm',
                 disabled: disabled || bulkBusy !== null,
                 onClick: function onClick() { bulkTest('enabled', 'speed'); }
               }, bulkBusy === 'speed' ? t('modelProbing') : t('modelSpeedEnabled')))),
-          bulkNotice === null ? null : h('p', { key: 'notice', style: styles.warn, role: 'status' }, bulkNotice),
+          bulkNotice === null ? null : h('p', { key: 'notice', className: 'wbk-banner wbk-banner--warn', role: 'status' }, bulkNotice),
           modelBlocks.length === 0
-            ? h('span', { key: 'hint', style: styles.hint }, t('settingsModelsHint'))
-            : h('div', { key: 'rows', style: styles.rows }, modelBlocks)),
-        h('div', { style: styles.section },
-          h('div', { key: 'head', style: styles.head },
-            h('span', { key: 'title', style: styles.sectionTitle }, t('settingsCheckinTitle')),
-            h('button', {
-              key: 'switch', type: 'button', role: 'switch',
-              'aria-checked': checkinOn,
-              style: disabled || !checkinSupported ? { ...styles.action, ...styles.disabled } : styles.action,
-              disabled: disabled || !checkinSupported,
-              onClick: function onClick() {
-                run({ action: 'setAutoCheckin', enabled: !checkinOn }, 'checkin');
-              }
-            }, checkinOn ? t('on') : t('off'))),
+            ? h('span', { key: 'hint', className: 'wbk-hint' }, t('settingsModelsHint'))
+            : h('div', { key: 'rows', className: 'wbk-rows' }, modelBlocks)),
+        h('div', { className: 'wbk-section' },
+          h('div', { key: 'head', className: 'wbk-head' },
+            h('span', { key: 'title', className: 'wbk-section-title' }, t('settingsCheckinTitle')),
+            h('span', { key: 'spacer', className: 'wbk-head-spacer' },
+              h('button', {
+                key: 'switch', type: 'button', role: 'switch',
+                'aria-checked': checkinOn,
+                className: 'wbk-switch',
+                disabled: disabled || !checkinSupported,
+                onClick: function onClick() {
+                  run({ action: 'setAutoCheckin', enabled: !checkinOn }, 'checkin');
+                }
+              },
+                h('span', { className: 'wbk-switch-track', 'aria-hidden': true },
+                  h('span', { className: 'wbk-switch-thumb' })),
+                h('span', null, checkinOn ? t('on') : t('off'))))),
           regions.length > 0 && !checkinSupported
-            ? h('span', { key: 'unsupported', style: styles.hint }, t('settingsCheckinUnsupported'))
+            ? h('span', { key: 'unsupported', className: 'wbk-hint' }, t('settingsCheckinUnsupported'))
             : null),
-        h('div', { style: styles.section },
-          h('span', { key: 'title', style: styles.sectionTitle }, t('settingsConnectTitle')),
-          h('div', { key: 'actions', style: styles.actions }, connectIds.map(function each(id) {
+        h('div', { className: 'wbk-section' },
+          h('span', { key: 'title', className: 'wbk-section-title' }, t('settingsConnectTitle')),
+          h('div', { key: 'actions', className: 'wbk-actions' }, connectIds.map(function each(id) {
             const busyHere = busy === 'connect:' + id;
             return h('button', {
               key: 'connect-' + id, type: 'button',
-              style: disabled ? { ...styles.action, ...styles.disabled } : styles.action,
+              className: 'wbk-btn',
               disabled: disabled,
               onClick: function onClick() { connect(id); }
             }, regionLabel(t, id) + ' · ' + (busyHere ? t('settingsConnectBusy') : t('settingsConnect')));
           }))),
-        h('div', { style: styles.section },
-          h('span', { key: 'title', style: styles.sectionTitle }, t('headroomTitle')),
-          h('span', { key: 'hint', style: styles.hint }, t('headroomHint')),
-          h('div', { key: 'control', style: styles.actions, role: 'group', 'aria-label': t('headroomTitle') },
-            h('span', { style: styles.segmented }, headroomTiers.map(function each(tier) {
+        h('div', { className: 'wbk-section' },
+          h('span', { key: 'title', className: 'wbk-section-title' }, t('headroomTitle')),
+          h('span', { key: 'hint', className: 'wbk-hint' }, t('headroomHint')),
+          h('div', { key: 'control', className: 'wbk-actions', role: 'group', 'aria-label': t('headroomTitle') },
+            h('span', { className: 'wbk-seg' }, headroomTiers.map(function each(tier) {
               const active = headroomTier === tier;
               return h('button', {
                 key: 'tier-' + tier, type: 'button',
-                style: disabled || !headroomReady ? { ...styles.segment, ...styles.disabled } : active ? styles.segmentActive : styles.segment,
+                className: active ? 'wbk-seg-btn wbk-seg-active' : 'wbk-seg-btn',
                 'aria-pressed': active,
                 'aria-label': tf(t, 'headroomAria', { percent: tier }),
                 disabled: disabled || !headroomReady,
@@ -2196,8 +2361,8 @@ window.__ModuleLoader__.load({
           available && !headroomReady
             ? h('span', { key: 'unavailable', style: styles.warn }, t('settingsHeadroomUnavailable'))
             : null),
-        note === null ? null : h('p', { key: 'note', role: 'status', style: note.ok ? styles.ok : styles.error }, note.text),
-        h('span', { key: 'footer', style: styles.hint }, t('settingsFooter')));
+        note === null ? null : h('p', { key: 'note', role: 'status', className: note.ok ? 'wbk-banner wbk-banner--ok' : 'wbk-banner wbk-banner--err' }, note.text),
+        h('span', { key: 'footer', className: 'wbk-hint' }, t('settingsFooter')));
     }
 
     /**
@@ -2237,10 +2402,10 @@ window.__ModuleLoader__.load({
       const satisfied = verdict === true ? true : verdict === false ? false : null;
       const backups = manifest !== null && typeof manifest.backups === 'number' ? manifest.backups : 0;
       const pill = satisfied === true
-        ? { label: t('compatOk'), style: styles.stateApplied }
+        ? { label: t('compatOk'), tone: 'ok' }
         : satisfied === false
-          ? { label: t('compatBlocked'), style: styles.stateUnsupported }
-          : { label: t('compatUnknown'), style: styles.stateMissing };
+          ? { label: t('compatBlocked'), tone: 'err' }
+          : { label: t('compatUnknown'), tone: 'muted' };
 
       const relax = function relax() {
         if (key === undefined || busy !== null) return;
@@ -2287,24 +2452,24 @@ window.__ModuleLoader__.load({
       };
 
       const body = [
-        h('div', { key: 'head', style: styles.head },
-          h('span', { style: styles.sectionTitle }, t('compatTitle')),
-          h('span', { style: [styles.pill, pill.style] }, pill.label)),
-        h('span', { key: 'facts', style: styles.facts },
+        h('div', { key: 'head', className: 'wbk-head' },
+          h('span', { className: 'wbk-section-title' }, t('compatTitle')),
+          h('span', { className: 'wbk-pill wbk-pill--' + pill.tone }, pill.label)),
+        h('span', { key: 'facts', className: 'wbk-facts' },
           tf(t, 'compatFacts', { runtime: shownText(runtime), version: shownText(version), engines: shownText(engines) }))
       ];
       if (satisfied === false) {
-        body.push(h('div', { key: 'blocked', style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
-          h('p', { style: styles.error, role: 'status' },
+        body.push(h('div', { key: 'blocked', style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+          h('p', { className: 'wbk-banner wbk-banner--err', role: 'status' },
             tf(t, 'compatMismatch', { runtime: shownText(runtime), version: shownText(version), engines: shownText(engines) })),
-          h('span', { style: styles.hint }, t('compatExemptHint'))));
+          h('span', { className: 'wbk-hint' }, t('compatExemptHint'))));
       }
       if (row !== null) {
         const missingRow = row.present === false;
         const phaseShown = typeof row.phase === 'string' && row.phase !== '' && row.phase !== 'active';
         const diagnosticShown = typeof row.diagnostic === 'string' && row.diagnostic !== '';
-        if (missingRow) body.push(h('span', { key: 'row-missing', style: styles.facts }, t('rowMissing')));
-        if (phaseShown) body.push(h('span', { key: 'row-phase', style: styles.facts }, tf(t, 'rowPhase', { phase: row.phase })));
+        if (missingRow) body.push(h('span', { key: 'row-missing', className: 'wbk-facts' }, t('rowMissing')));
+        if (phaseShown) body.push(h('span', { key: 'row-phase', className: 'wbk-facts' }, tf(t, 'rowPhase', { phase: row.phase })));
         if (diagnosticShown) {
           body.push(h('span', { key: 'row-diagnostic', style: styles.diagnostic },
             tf(t, 'rowDiagnostic', { detail: row.diagnostic })));
@@ -2312,7 +2477,7 @@ window.__ModuleLoader__.load({
         // The hint explains a line above it, so it only appears when there is
         // something to explain (an unknown row with no phase says nothing).
         if (missingRow || phaseShown || diagnosticShown) {
-          body.push(h('span', { key: 'row-hint', style: styles.hint }, t('rowHint')));
+          body.push(h('span', { key: 'row-hint', className: 'wbk-hint' }, t('rowHint')));
         }
       }
       const actions = [];
@@ -2320,24 +2485,24 @@ window.__ModuleLoader__.load({
       // this bundle accepts the Harness by construction.
       if (props.mode !== 'vendor') {
         actions.push(h('button', {
-          key: 'relax', type: 'button', style: styles.primary,
+          key: 'relax', type: 'button', className: 'wbk-btn wbk-btn--primary',
           disabled: key === undefined || busy !== null, onClick: relax
         }, busy === 'compat' ? t('compatRelaxBusy') : t('compatRelax')));
       }
       if (backups > 0) {
         actions.push(h('button', {
-          key: 'restore', type: 'button', style: styles.action,
+          key: 'restore', type: 'button', className: 'wbk-btn',
           disabled: key === undefined || busy !== null, onClick: restore
         }, busy === 'restore' ? t('compatRestoreBusy') : t('compatRestore')));
-        actions.push(h('span', { key: 'backups', style: styles.facts }, tf(t, 'compatBackups', { count: backups })));
+        actions.push(h('span', { key: 'backups', className: 'wbk-facts' }, tf(t, 'compatBackups', { count: backups })));
       }
-      if (actions.length > 0) body.push(h('div', { key: 'actions', style: styles.actions }, actions));
+      if (actions.length > 0) body.push(h('div', { key: 'actions', className: 'wbk-actions' }, actions));
       if (props.relaxEngines === false) {
         body.push(h('span', { key: 'manual', style: styles.warn }, t('compatManualHint')));
       }
-      if (note !== null) body.push(h('p', { key: 'note', style: styles.ok, role: 'status' }, note));
-      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
-      return h('div', { key: 'compat', style: styles.compatBlock, 'data-workbuddy-kit-compat': true }, body);
+      if (note !== null) body.push(h('p', { key: 'note', className: 'wbk-banner wbk-banner--ok', role: 'status' }, note));
+      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
+      return h('div', { key: 'compat', className: 'wbk-subblock', 'data-workbuddy-kit-compat': true }, body);
     }
 
     /**
@@ -2348,11 +2513,11 @@ window.__ModuleLoader__.load({
       const t = props.t;
       const status = props.status;
       const provider = props.provider;
-      const title = h('div', { style: styles.head },
-        h('span', { style: styles.sectionTitle }, t('providerTitle')),
+      const title = h('div', { className: 'wbk-head' },
+        h('span', { className: 'wbk-section-title' }, t('providerTitle')),
         provider === null ? null
-          : h('span', { style: styles.pill },
-              h('span', { style: provider.status === 'signed-in' ? styles.dotOn : styles.dotOff, 'aria-hidden': true }),
+          : h('span', { className: provider.status === 'signed-in' ? 'wbk-pill wbk-pill--ok' : 'wbk-pill wbk-pill--muted' },
+              h('span', { className: provider.status === 'signed-in' ? 'wbk-dot wbk-dot--on' : 'wbk-dot wbk-dot--off', 'aria-hidden': true }),
               provider.status === 'signed-in' ? t('signedIn') : t('signedOut')));
 
       // The compatibility block is part of every branch below: a blocked bundle
@@ -2366,15 +2531,15 @@ window.__ModuleLoader__.load({
       });
 
       if (status.phase === 'loading') {
-        return h('div', { key: 'provider', style: styles.section }, title, compatBlock,
-          h('span', { style: styles.hint }, t('providerLoading')));
+        return h('div', { key: 'provider', className: 'wbk-section' }, title, compatBlock,
+          h('span', { className: 'wbk-hint' }, t('providerLoading')));
       }
       if (provider === null) {
         const detail = status.code > 0
           ? tf(t, 'failed', { status: status.code })
           : status.message !== '' ? tf(t, 'network', { message: status.message }) : '';
-        return h('div', { key: 'provider', style: styles.section }, title, compatBlock,
-          h('span', { style: styles.warn }, t('providerUnavailable')),
+        return h('div', { key: 'provider', className: 'wbk-section' }, title, compatBlock,
+          h('p', { className: 'wbk-banner wbk-banner--warn', role: 'status' }, t('providerUnavailable')),
           detail === '' ? null : h('span', { style: styles.problems }, detail));
       }
 
@@ -2388,16 +2553,16 @@ window.__ModuleLoader__.load({
         const checkinOn = asRecord(region) && asRecord(region.checkin) && region.checkin.enabled === true;
         const facts = [signedIn ? tf(t, 'accountsCount', { count: count }) : null, scopeLabel(t, regionScope),
           t('checkin') + ' ' + (checkinOn ? t('on') : t('off'))].filter(function keep(value) { return value !== null; });
-        return h('div', { key: 'region-' + id, style: styles.row },
-          h('span', { style: styles.rowTitle }, regionLabel(t, id)),
-          h('span', { style: styles.inlineRow },
-            h('span', { style: styles.pill },
-              h('span', { style: signedIn ? styles.dotOn : styles.dotOff, 'aria-hidden': true }),
+        return h('div', { key: 'region-' + id, className: 'wbk-row' },
+          h('span', { className: 'wbk-row-title' }, regionLabel(t, id)),
+          h('span', { className: 'wbk-inline' },
+            h('span', { className: signedIn ? 'wbk-pill wbk-pill--ok' : 'wbk-pill wbk-pill--muted' },
+              h('span', { className: signedIn ? 'wbk-dot wbk-dot--on' : 'wbk-dot wbk-dot--off', 'aria-hidden': true }),
               signedIn ? t('signedIn') : t('signedOut')),
-            h('span', { style: styles.facts }, facts.join(' · '))));
+            h('span', { className: 'wbk-facts' }, facts.join(' · '))));
       });
-      return h('div', { key: 'provider', style: styles.section, 'data-workbuddy-kit-provider': true },
-        title, compatBlock, regions.length === 0 ? null : h('div', { style: styles.rows }, rows));
+      return h('div', { key: 'provider', className: 'wbk-section', 'data-workbuddy-kit-provider': true },
+        title, compatBlock, regions.length === 0 ? null : h('div', { className: 'wbk-rows' }, rows));
     }
 
     /**
@@ -2529,51 +2694,51 @@ window.__ModuleLoader__.load({
           ? t('loginAddAccount') + ' · ' + regionLabel(t, id)
           : id === 'cn' ? t('loginCn') : t('loginGlobal');
         return h('button', {
-          key: 'login-' + id, type: 'button', style: styles.primary,
+          key: 'login-' + id, type: 'button', className: 'wbk-btn wbk-btn--primary',
           disabled: key === undefined || pending !== null,
           onClick: function onClick() { start(id); }
         }, label);
       });
 
       const body = [
-        h('span', { key: 'login-title', style: styles.sectionTitle }, t('loginTitle')),
-        h('span', { key: 'login-hint', style: styles.hint }, t('loginHint'))
+        h('span', { key: 'login-title', className: 'wbk-section-title' }, t('loginTitle')),
+        h('span', { key: 'login-hint', className: 'wbk-hint' }, t('loginHint'))
       ];
       if (pending === null) {
-        body.push(h('div', { key: 'login-actions', style: styles.actions }, buttons));
+        body.push(h('div', { key: 'login-actions', className: 'wbk-actions' }, buttons));
         if (signedInCount > 0) {
-          body.push(h('span', { key: 'login-add-hint', style: styles.facts }, t('loginAddHint')));
+          body.push(h('span', { key: 'login-add-hint', className: 'wbk-facts' }, t('loginAddHint')));
         }
       } else {
-        body.push(h('span', { key: 'login-waiting', style: styles.hint }, t('loginWaiting')));
-        body.push(h('span', { key: 'login-popup', style: styles.hint }, t('loginPopupBlocked')));
-        body.push(h('a', { key: 'login-link', href: pending.url, target: '_blank', rel: 'noopener noreferrer', style: styles.link }, pending.url));
-        body.push(h('div', { key: 'login-actions', style: styles.actions },
-          h('button', { type: 'button', style: styles.action, onClick: function onClick() { copy(pending.url); } },
+        body.push(h('span', { key: 'login-waiting', className: 'wbk-hint' }, t('loginWaiting')));
+        body.push(h('span', { key: 'login-popup', className: 'wbk-hint' }, t('loginPopupBlocked')));
+        body.push(h('a', { key: 'login-link', href: pending.url, target: '_blank', rel: 'noopener noreferrer', className: 'wbk-link' }, pending.url));
+        body.push(h('div', { key: 'login-actions', className: 'wbk-actions' },
+          h('button', { type: 'button', className: 'wbk-btn', onClick: function onClick() { copy(pending.url); } },
             copied ? t('loginCopied') : t('loginCopy')),
-          h('button', { type: 'button', style: styles.action, onClick: function onClick() { setPending(null); } },
+          h('button', { type: 'button', className: 'wbk-btn', onClick: function onClick() { setPending(null); } },
             t('loginCancel'))));
       }
       if (signedInRegions.length > 0) {
-        body.push(h('span', { key: 'logout-hint', style: styles.facts }, t('logoutHint')));
-        body.push(h('div', { key: 'logout-actions', style: styles.actions }, signedInRegions.map(function each(region) {
+        body.push(h('span', { key: 'logout-hint', className: 'wbk-facts' }, t('logoutHint')));
+        body.push(h('div', { key: 'logout-actions', className: 'wbk-actions' }, signedInRegions.map(function each(region) {
           const id = String((region && region.region) || region || '');
           const count = asRecord(region) && Array.isArray(region.accounts) ? region.accounts.length : 0;
           return h('button', {
             key: 'logout-' + id, type: 'button',
-            style: key === undefined || logoutBusy !== null ? { ...styles.action, ...styles.disabled } : styles.action,
+            className: 'wbk-btn wbk-btn--danger',
             disabled: key === undefined || logoutBusy !== null || pending !== null,
             onClick: function onClick() { signOut(id, count); }
           }, t('logout') + ' · ' + regionLabel(t, id));
         })));
       }
       if (failure !== null) {
-        body.push(h('p', { key: 'login-error', style: styles.error, role: 'status' }, tf(t, 'loginFailed', { message: failure })));
+        body.push(h('p', { key: 'login-error', className: 'wbk-banner wbk-banner--err', role: 'status' }, tf(t, 'loginFailed', { message: failure })));
       }
       if (logoutNote !== null) {
-        body.push(h('p', { key: 'logout-note', style: logoutNote.ok ? styles.ok : styles.error, role: 'status' }, logoutNote.text));
+        body.push(h('p', { key: 'logout-note', className: logoutNote.ok ? 'wbk-banner wbk-banner--ok' : 'wbk-banner wbk-banner--err', role: 'status' }, logoutNote.text));
       }
-      return h('div', { key: 'login', style: styles.login }, body);
+      return h('div', { key: 'login', className: 'wbk-section' }, body);
     }
 
     /**
@@ -2674,7 +2839,7 @@ window.__ModuleLoader__.load({
         if (!asRecord(region)) return;
         const regionId = String(region.region || '');
         if (typeof region.error === 'string' && region.error !== '') {
-          regionErrors.push(h('p', { key: 'region-error-' + regionId, style: styles.error, role: 'status' },
+          regionErrors.push(h('p', { key: 'region-error-' + regionId, className: 'wbk-banner wbk-banner--err', role: 'status' },
             tf(t, 'accountsError', { detail: region.error })));
         }
         const list = Array.isArray(region.accounts) ? region.accounts : [];
@@ -2689,9 +2854,12 @@ window.__ModuleLoader__.load({
           const providerAccount = creditsById[regionId + '/' + accountId];
           const credits = asRecord(providerAccount) && asRecord(providerAccount.credits) ? providerAccount.credits : null;
           const folded = credits === null ? { groups: [], raw: 0 } : creditGroups(credits);
-          if (credits !== null) {
-            facts.push(tf(t, 'accountCredits', { total: typeof credits.total === 'number' ? credits.total : '—' }));
-            if (folded.groups.length > 0) facts.push(tf(t, 'accountPackageCount', { count: folded.groups.length }));
+          const creditPill = credits === null
+            ? null
+            : h('span', { key: 'credits-badge', className: 'wbk-pill wbk-pill--metric' },
+                tf(t, 'accountCredits', { total: typeof credits.total === 'number' ? credits.total : '—' }));
+          if (credits !== null && folded.groups.length > 0) {
+            facts.push(tf(t, 'accountPackageCount', { count: folded.groups.length }));
           }
           const expiring = folded.groups.length === 0 ? undefined : expiringGroup(folded.groups, now);
           const rowKey = regionId + '/' + accountId;
@@ -2703,14 +2871,14 @@ window.__ModuleLoader__.load({
           if (!selected) {
             actions.push(h('button', {
               key: 'use', type: 'button',
-              style: controlKey === undefined ? { ...styles.action, ...styles.disabled } : styles.action,
+              className: 'wbk-btn wbk-btn--sm',
               disabled: controlKey === undefined || busy !== null,
               onClick: function onClick() { act({ action: 'selectAccount', region: regionId, accountId: accountId }, accountId); }
             }, t('accountUse')));
           }
           actions.push(h('button', {
             key: 'remove', type: 'button',
-            style: controlKey === undefined ? { ...styles.action, ...styles.disabled } : styles.action,
+            className: 'wbk-btn wbk-btn--sm wbk-btn--danger',
             disabled: controlKey === undefined || busy !== null,
             onClick: function onClick() {
               if (!window.confirm(tf(t, 'accountConfirmRemove', { name: name }))) return;
@@ -2723,7 +2891,7 @@ window.__ModuleLoader__.load({
             actions.push(h('button', {
               key: 'breakdown', type: 'button',
               'aria-expanded': open,
-              style: styles.action,
+              className: 'wbk-btn wbk-btn--sm',
               onClick: function onClick() {
                 setExpanded(function toggle(previous) {
                   const next = { ...previous };
@@ -2731,20 +2899,25 @@ window.__ModuleLoader__.load({
                   return next;
                 });
               }
-            }, t('accountBreakdown')));
+            }, t('accountBreakdown'), chevronIcon(open)));
           }
-          rows.push(h('div', { key: 'account-' + regionId + '/' + accountId + '/' + index, style: styles.stackedRow },
-            h('div', { style: styles.rowHead },
-              h('span', { style: styles.rowTitle }, name,
-                selected ? h('span', { style: styles.pill }, t('accountCurrent')) : null),
-              h('span', { style: styles.inlineRow },
-                h('span', { style: styles.facts }, facts.join(' · ')),
-                h('span', { style: styles.actions }, actions))),
+          rows.push(h('div', {
+            key: 'account-' + regionId + '/' + accountId + '/' + index,
+            className: selected ? 'wbk-stacked-row wbk-account-row--active' : 'wbk-stacked-row'
+          },
+            h('div', { className: 'wbk-row-head' },
+              h('span', { className: 'wbk-row-title' }, name,
+                selected ? h('span', { className: 'wbk-pill wbk-pill--brand' }, t('accountCurrent')) : null,
+                creditPill),
+              h('span', { className: 'wbk-inline' },
+                h('span', { className: 'wbk-facts' }, facts.join(' · ')),
+                h('span', { className: 'wbk-actions' }, actions))),
             typeof account.note === 'string' && account.note !== ''
               ? h('span', { style: styles.noteFact }, account.note) : null,
             expiring === undefined ? null
               : h('span', {
-                  style: styles.warn,
+                  className: 'wbk-pill wbk-pill--warn',
+                  style: { alignSelf: 'flex-start' },
                   title: tf(t, 'accountPackageTitle', {
                     name: expiring.packageName === '' ? '—' : expiring.packageName,
                     remain: expiring.remain,
@@ -2754,9 +2927,9 @@ window.__ModuleLoader__.load({
                   date: new Date(expiring.expiresAt).toLocaleDateString(),
                   remain: expiring.remain
                 })),
-            open ? h('div', { key: 'breakdown-body', style: styles.breakdown },
+            open ? h('div', { key: 'breakdown-body', className: 'wbk-breakdown' },
               folded.groups.map(function eachGroup(group, groupIndex) {
-                return h('span', { key: 'group-' + groupIndex, style: styles.breakdownLine, title: group.packageName },
+                return h('span', { key: 'group-' + groupIndex, className: 'wbk-breakdown-row', title: group.packageName },
                   group.expiresAt === undefined
                     ? tf(t, 'accountGroupLine', { name: group.packageName, remain: group.remain, size: group.size })
                     : tf(t, 'accountGroupExpiry', {
@@ -2769,28 +2942,28 @@ window.__ModuleLoader__.load({
         });
       });
 
-      const body = [h('div', { key: 'title-row', style: styles.head },
-        h('span', { key: 'title', style: styles.sectionTitle }, t('accountsTitle')),
-        h('span', { key: 'credits', style: styles.headSpacer },
+      const body = [h('div', { key: 'title-row', className: 'wbk-head' },
+        h('span', { key: 'title', className: 'wbk-section-title' }, t('accountsTitle')),
+        h('span', { key: 'credits', className: 'wbk-head-spacer' },
           h('button', {
             type: 'button',
-            style: refreshing ? { ...styles.action, ...styles.disabled } : styles.action,
+            className: 'wbk-btn wbk-btn--sm',
             disabled: refreshing,
             onClick: refreshCredits
           }, refreshing ? t('creditsRefreshing') : t('creditsRefresh'))))];
       if (rows.length === 0) {
-        body.push(h('span', { key: 'empty', style: styles.hint }, t('accountsEmpty')));
+        body.push(h('span', { key: 'empty', className: 'wbk-hint' }, t('accountsEmpty')));
       } else {
-        body.push(h('div', { key: 'rows', style: styles.rows }, rows));
-        body.push(h('span', { key: 'hint', style: styles.hint }, t('accountsHint')));
+        body.push(h('div', { key: 'rows', className: 'wbk-rows' }, rows));
+        body.push(h('span', { key: 'hint', className: 'wbk-hint' }, t('accountsHint')));
       }
       if (controlKey === undefined) body.push(h('span', { key: 'manual', style: styles.warn }, t('accountManual')));
       regionErrors.forEach(function push(node) { body.push(node); });
-      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, tf(t, 'patchFailed', { message: failure })));
+      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, tf(t, 'patchFailed', { message: failure })));
       if (creditsError !== null) {
-        body.push(h('p', { key: 'credits-error', style: styles.error, role: 'status' }, tf(t, 'creditsRefreshFailed', { message: creditsError })));
+        body.push(h('p', { key: 'credits-error', className: 'wbk-banner wbk-banner--err', role: 'status' }, tf(t, 'creditsRefreshFailed', { message: creditsError })));
       }
-      return h('div', { key: 'accounts', style: styles.section, 'data-workbuddy-kit-accounts': true }, body);
+      return h('div', { key: 'accounts', className: 'wbk-section', 'data-workbuddy-kit-accounts': true }, body);
     }
 
     /**
@@ -2931,29 +3104,30 @@ window.__ModuleLoader__.load({
       };
 
       const body = [
-        h('span', { key: 'title', style: styles.sectionTitle }, t('importTitle')),
-        h('span', { key: 'hint', style: styles.hint }, t('importHint')),
+        h('span', { key: 'title', className: 'wbk-section-title' }, t('importTitle')),
+        h('span', { key: 'hint', className: 'wbk-hint' }, t('importHint')),
         h('textarea', {
-          key: 'text', style: styles.textarea, value: text, placeholder: t('importPlaceholder'), spellCheck: false,
+          key: 'text', className: 'wbk-textarea', value: text, placeholder: t('importPlaceholder'), spellCheck: false,
+          'aria-label': t('importTitle'),
           onChange: function onChange(event) { setText(event.target.value); }
         })
       ];
-      if (detected > 0) body.push(h('span', { key: 'count', style: styles.facts }, tf(t, 'importCount', { count: detected })));
-      body.push(h('div', { key: 'actions', style: styles.actions },
-        h('label', { style: styles.fileLabel }, t('importPick'),
-          h('input', { type: 'file', accept: 'application/json,.json', style: { display: 'none' }, onChange: pick })),
-        h('select', { style: styles.select, value: region, onChange: function onChange(event) { setRegion(event.target.value); } },
+      if (detected > 0) body.push(h('span', { key: 'count', className: 'wbk-pill wbk-pill--brand', style: { alignSelf: 'flex-start' } }, tf(t, 'importCount', { count: detected })));
+      body.push(h('div', { key: 'actions', className: 'wbk-actions' },
+        h('label', { className: 'wbk-file-label' }, t('importPick'),
+          h('input', { type: 'file', accept: 'application/json,.json', className: 'wbk-sr-only', onChange: pick })),
+        h('select', { className: 'wbk-select', value: region, 'aria-label': t('importRegionAuto'), onChange: function onChange(event) { setRegion(event.target.value); } },
           h('option', { value: 'auto' }, t('importRegionAuto')),
           h('option', { value: 'cn' }, t('regionCn')),
           h('option', { value: 'global' }, t('regionGlobal'))),
         h('button', {
-          type: 'button', style: styles.primary, disabled: key === undefined || busy || text.trim() === '', onClick: submit
+          type: 'button', className: 'wbk-btn wbk-btn--primary', disabled: key === undefined || busy || text.trim() === '', onClick: submit
         }, busy ? t('importRunning') : t('importSubmit'))));
       if (progress !== null) {
-        body.push(h('span', { key: 'batch', style: styles.facts }, tf(t, 'importBatch', { index: progress.batch, total: progress.total })));
+        body.push(h('span', { key: 'batch', className: 'wbk-facts' }, tf(t, 'importBatch', { index: progress.batch, total: progress.total })));
       }
       if (done !== null) {
-        body.push(h('p', { key: 'done', style: styles.ok, role: 'status' },
+        body.push(h('p', { key: 'done', className: 'wbk-banner wbk-banner--ok', role: 'status' },
           tf(t, 'importDone', { added: done.added, updated: done.updated })));
         // Why this warning matters: after writing the files the provider still
         // caches the previous account list in memory and persists it on its next
@@ -2966,11 +3140,11 @@ window.__ModuleLoader__.load({
             : tf(t, 'importReloadStale', { detail: String(done.reload.detail || '') });
         body.push(h('p', {
           key: 'reload', role: 'status',
-          style: done.reload !== null && done.reload !== undefined && done.reload.ok === true ? styles.ok : styles.warn
+          className: done.reload !== null && done.reload !== undefined && done.reload.ok === true ? 'wbk-banner wbk-banner--ok' : 'wbk-banner wbk-banner--warn'
         }, reloadNote));
       }
-      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
-      return h('div', { key: 'import', style: styles.section, 'data-workbuddy-kit-import': true }, body);
+      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
+      return h('div', { key: 'import', className: 'wbk-section', 'data-workbuddy-kit-import': true }, body);
     }
 
     /** Export: fetch the token-bearing account array and hand it to the browser. */
@@ -3006,15 +3180,15 @@ window.__ModuleLoader__.load({
       };
 
       const body = [
-        h('span', { key: 'title', style: styles.sectionTitle }, t('exportTitle')),
+        h('span', { key: 'title', className: 'wbk-section-title' }, t('exportTitle')),
         h('span', { key: 'hint', style: styles.warn }, t('exportHint')),
-        h('div', { key: 'actions', style: styles.actions },
-          h('button', { type: 'button', style: styles.action, disabled: key === undefined || busy, onClick: run },
+        h('div', { key: 'actions', className: 'wbk-actions' },
+          h('button', { type: 'button', className: 'wbk-btn', disabled: key === undefined || busy, onClick: run },
             busy ? t('exportRunning') : t('exportSubmit')))
       ];
-      if (done !== null) body.push(h('p', { key: 'done', style: styles.ok, role: 'status' }, done));
-      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
-      return h('div', { key: 'export', style: styles.section, 'data-workbuddy-kit-export': true }, body);
+      if (done !== null) body.push(h('p', { key: 'done', className: 'wbk-banner wbk-banner--ok', role: 'status' }, done));
+      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
+      return h('div', { key: 'export', className: 'wbk-section', 'data-workbuddy-kit-export': true }, body);
     }
 
     /**
@@ -3081,43 +3255,43 @@ window.__ModuleLoader__.load({
         const id = typeof transform.id === 'string' ? transform.id : 'transform-' + String(index);
         const state = typeof transform.state === 'string' ? transform.state : 'missing';
         const problems = anchorText(t, transform.problems);
-        return h('div', { key: 'transform-' + id, style: styles.stackedRow },
-          h('div', { style: styles.rowHead },
-            h('span', { style: styles.rowTitle },
+        return h('div', { key: 'transform-' + id, className: 'wbk-stacked-row' },
+          h('div', { className: 'wbk-row-head' },
+            h('span', { className: 'wbk-row-title' },
               h('span', null, localized(transform.title, lang) || id),
-              h('span', { style: [styles.pill, stateStyle(state)] }, stateLabel(t, state))),
+              h('span', { className: 'wbk-pill wbk-pill--' + stateTone(state) }, stateLabel(t, state))),
             null),
-          h('span', { style: styles.facts }, localized(transform.effect, lang)),
+          h('span', { className: 'wbk-facts' }, localized(transform.effect, lang)),
           state === 'unsupported' && problems !== ''
             ? h('span', { style: styles.problems }, tf(t, 'patchUnsupportedHint', { anchors: problems })) : null);
       });
 
       const body = [
-        h('span', { key: 'title', style: styles.sectionTitle }, t('patchTitle')),
-        h('span', { key: 'hint', style: styles.hint }, t('patchHint'))
+        h('span', { key: 'title', className: 'wbk-section-title' }, t('patchTitle')),
+        h('span', { key: 'hint', className: 'wbk-hint' }, t('patchHint'))
       ];
       if (provider.found === false) {
-        body.push(h('span', { key: 'no-provider', style: styles.error }, t('patchNoProvider')));
+        body.push(h('p', { key: 'no-provider', className: 'wbk-banner wbk-banner--err', role: 'status' }, t('patchNoProvider')));
       } else {
-        body.push(h('div', { key: 'rows', style: styles.rows }, rows));
-        body.push(h('div', { key: 'actions', style: styles.actions },
-          h('button', { type: 'button', style: styles.primary, disabled: key === undefined || busy !== null, onClick: function onClick() { run('patch'); } },
+        body.push(h('div', { key: 'rows', className: 'wbk-rows' }, rows));
+        body.push(h('div', { key: 'actions', className: 'wbk-actions' },
+          h('button', { type: 'button', className: 'wbk-btn wbk-btn--primary', disabled: key === undefined || busy !== null, onClick: function onClick() { run('patch'); } },
             busy === 'patch' ? t('patchBusy') : t('patchApply')),
-          h('button', { type: 'button', style: styles.action, disabled: key === undefined || busy !== null, onClick: function onClick() { run('restore'); } },
+          h('button', { type: 'button', className: 'wbk-btn', disabled: key === undefined || busy !== null, onClick: function onClick() { run('restore'); } },
             busy === 'restore' ? t('patchBusy') : t('patchRestore')),
-          h('button', { type: 'button', style: styles.action, disabled: key === undefined || busy !== null, onClick: function onClick() { run('reload'); } },
+          h('button', { type: 'button', className: 'wbk-btn', disabled: key === undefined || busy !== null, onClick: function onClick() { run('reload'); } },
             busy === 'reload' ? t('patchBusy') : t('patchReload'))));
-        body.push(h('span', { key: 'backups', style: styles.facts },
+        body.push(h('span', { key: 'backups', className: 'wbk-facts' },
           tf(t, 'patchBackups', { count: typeof provider.backups === 'number' ? provider.backups : 0 })));
       }
       const reloadLine = reloadText(t, data.reload);
-      body.push(h('div', { key: 'reload', style: styles.note },
+      body.push(h('div', { key: 'reload', className: 'wbk-note' },
         h('span', { style: styles.noteTitle }, t('reloadTitle')),
         h('span', { style: styles.noteBody }, reloadLine === null ? t('reloadNever') : reloadLine)));
-      if (note !== null) body.push(h('p', { key: 'note', style: styles.ok, role: 'status' }, note));
-      if (warning !== null) body.push(h('p', { key: 'warning', style: styles.warn, role: 'status' }, warning));
-      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
-      return h('div', { key: 'patches', style: styles.section, 'data-workbuddy-kit-patches': true }, body);
+      if (note !== null) body.push(h('p', { key: 'note', className: 'wbk-banner wbk-banner--ok', role: 'status' }, note));
+      if (warning !== null) body.push(h('p', { key: 'warning', className: 'wbk-banner wbk-banner--warn', role: 'status' }, warning));
+      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
+      return h('div', { key: 'patches', className: 'wbk-section', 'data-workbuddy-kit-patches': true }, body);
     }
 
     /**
@@ -3152,17 +3326,17 @@ window.__ModuleLoader__.load({
       };
 
       const body = [
-        h('div', { key: 'head', style: styles.head },
-          h('span', { style: styles.sectionTitle }, t('headroomTitle')),
-          busy ? h('span', { style: styles.facts }, t('headroomSaving')) : null),
-        h('span', { key: 'hint', style: styles.hint }, t('headroomHint')),
-        h('div', { key: 'control', style: styles.actions, role: 'group', 'aria-label': t('headroomTitle') },
-          h('span', { style: styles.segmented },
+        h('div', { key: 'head', className: 'wbk-head' },
+          h('span', { className: 'wbk-section-title' }, t('headroomTitle')),
+          busy ? h('span', { className: 'wbk-facts' }, t('headroomSaving')) : null),
+        h('span', { key: 'hint', className: 'wbk-hint' }, t('headroomHint')),
+        h('div', { key: 'control', className: 'wbk-actions', role: 'group', 'aria-label': t('headroomTitle') },
+          h('span', { className: 'wbk-seg' },
             HEADROOM_TIERS.map(function each(tier) {
               const active = tier === current;
               return h('button', {
                 key: 'tier-' + tier, type: 'button',
-                style: disabled ? { ...styles.segment, ...styles.disabled } : active ? styles.segmentActive : styles.segment,
+                className: active ? 'wbk-seg-btn wbk-seg-active' : 'wbk-seg-btn',
                 'aria-pressed': active,
                 'aria-label': tf(t, 'headroomAria', { percent: tier }),
                 disabled: disabled || busy,
@@ -3171,8 +3345,8 @@ window.__ModuleLoader__.load({
             })))
       ];
       if (!applied) body.push(h('span', { key: 'disabled', style: styles.warn }, t('headroomDisabled')));
-      if (failure !== null) body.push(h('p', { key: 'error', style: styles.error, role: 'status' }, failure));
-      return h('div', { key: 'headroom', style: styles.section, 'data-workbuddy-kit-headroom': true }, body);
+      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
+      return h('div', { key: 'headroom', className: 'wbk-section', 'data-workbuddy-kit-headroom': true }, body);
     }
 
     /** The bundle-page configuration card. */
@@ -3236,14 +3410,14 @@ window.__ModuleLoader__.load({
         ? providerData.contextWindowHeadroom : '0';
 
       const children = [
-        h('div', { key: 'head', style: styles.head },
-          h('h3', { key: 'title', style: styles.title }, t('title')),
-          h('span', { key: 'subtitle', style: styles.subtitle }, t('subtitle')),
-          h('span', { key: 'versions', style: { ...styles.subtitle, ...styles.inlineRow } },
-            h('span', null, tf(t, 'kitVersion', { version: kitVersion }) + ' · '),
-            h('span', null, providerVersion !== null ? tf(t, 'providerVersion', { version: providerVersion }) : t('providerMissing'))),
-          h('span', { key: 'refresh', style: styles.headSpacer },
-            h('button', { type: 'button', style: styles.action, disabled: kitState.phase === 'loading', onClick: reloadAll },
+        h('div', { key: 'head', className: 'wbk-head' },
+          h('h3', { key: 'title', className: 'wbk-title' }, t('title')),
+          h('span', { key: 'subtitle', className: 'wbk-subtitle' }, t('subtitle')),
+          h('span', { key: 'versions', className: 'wbk-inline wbk-subtitle' },
+            h('span', { className: 'wbk-pill' }, tf(t, 'kitVersion', { version: kitVersion })),
+            h('span', { className: 'wbk-pill wbk-pill--muted' }, providerVersion !== null ? tf(t, 'providerVersion', { version: providerVersion }) : t('providerMissing'))),
+          h('span', { key: 'refresh', className: 'wbk-head-spacer' },
+            h('button', { type: 'button', className: 'wbk-btn', disabled: kitState.phase === 'loading', onClick: reloadAll },
               t('refresh'))))
       ];
 
@@ -3253,16 +3427,16 @@ window.__ModuleLoader__.load({
       // refresh it triggers. Only a first load (no document yet) shows the
       // loading line, and only a real failure replaces the sections with retry.
       if (data === null && kitState.phase === 'loading') {
-        children.push(h('div', { key: 'loading', style: styles.facts }, t('loading')));
+        children.push(h('div', { key: 'loading', className: 'wbk-facts' }, t('loading')));
       } else if (data === null && kitState.phase === 'error') {
-        children.push(h('div', { key: 'error', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
-          h('p', { style: styles.error, role: 'status' },
+        children.push(h('div', { key: 'error', style: { display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-start' } },
+          h('p', { className: 'wbk-banner wbk-banner--err', role: 'status' },
             kitState.code > 0 ? tf(t, 'failed', { status: kitState.code }) : tf(t, 'network', { message: kitState.message })),
-          h('button', { type: 'button', style: styles.action, onClick: reloadAll }, t('retry'))));
+          h('button', { type: 'button', className: 'wbk-btn', onClick: reloadAll }, t('retry'))));
       } else if (data === null) {
-        children.push(h('div', { key: 'empty', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
-          h('p', { style: styles.error, role: 'status' }, t('summaryUnavailable')),
-          h('button', { type: 'button', style: styles.action, onClick: reloadAll }, t('retry'))));
+        children.push(h('div', { key: 'empty', style: { display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-start' } },
+          h('p', { className: 'wbk-banner wbk-banner--err', role: 'status' }, t('summaryUnavailable')),
+          h('button', { type: 'button', className: 'wbk-btn', onClick: reloadAll }, t('retry'))));
       } else {
         // The access mode explains why later blocks are absent, so it comes first.
         children.push(h(ModeBlock, {
@@ -3309,11 +3483,11 @@ window.__ModuleLoader__.load({
         }));
       }
 
-      children.push(h('div', { key: 'where', style: styles.note },
+      children.push(h('div', { key: 'where', className: 'wbk-note' },
         h('span', { style: styles.noteTitle }, t('whereTitle')),
         h('span', { style: styles.noteBody }, t('whereBody'))));
 
-      return h('div', { style: styles.card, 'data-workbuddy-kit-card': true }, children);
+      return h('div', { className: 'wbk-root wbk-card', 'data-workbuddy-kit-card': true }, children);
     }
 
     /**
@@ -3457,14 +3631,14 @@ window.__ModuleLoader__.load({
           'aria-checked': active,
           'aria-label': tf(t, 'headroomAria', { percent: tier }),
           disabled: disabled,
-          style: disabled ? { ...styles.menuSegment, ...styles.disabled } : active ? styles.menuSegmentActive : styles.menuSegment,
+          className: active ? 'wbk-seg-btn wbk-seg-active' : 'wbk-seg-btn',
           onClick: function onClick() { choose(tier); }
         }, tf(t, 'headroomOption', { percent: tier }));
       });
 
-      return h('div', { style: styles.menuRow, 'data-workbuddy-kit-menu': true },
+      return h('div', { className: 'wbk-root wbk-menu-row', 'data-workbuddy-kit-menu': true },
         h('span', { style: styles.menuLabel }, t('headroomTitle')),
-        h('span', { style: styles.menuSegments }, buttons),
+        h('span', { className: 'wbk-seg wbk-seg--compact' }, buttons),
         failure === null ? null : h('span', { style: styles.error }, failure));
     }
 
@@ -3569,8 +3743,8 @@ window.__ModuleLoader__.load({
         });
       }).join(' · ');
 
-      return h('span', { style: styles.creditPill, title: title, 'data-workbuddy-kit-credits': true },
-        h('span', { style: styles.dotOn, 'aria-hidden': true }),
+      return h('span', { className: 'wbk-root wbk-credits-pill', title: title, 'data-workbuddy-kit-credits': true },
+        h('span', { className: 'wbk-dot wbk-dot--on', 'aria-hidden': true }),
         h('span', null, label));
     }
 
@@ -3582,6 +3756,7 @@ window.__ModuleLoader__.load({
         // plugin. Render-scoped work (requests, the login poll interval) is owned
         // by component effects that abort or clear it on unmount.
         runtime.locale = ctx.locale;
+        ctx.effect(mountStyles, 'workbuddy-kit: styles');
         ctx.effect(
           function dictionaries() {
             return ctx.locale.register(NS, { zh: zh, en: en });

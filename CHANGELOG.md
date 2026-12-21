@@ -2,6 +2,21 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [Unreleased]
+
+en: Scoped CSS polish across all four UI surfaces, React DOM pill-style bug fix, Windows test fix, and complete documentation rewrite.
+
+### 修复
+
+- **修复 7 处 React DOM 数组 `style` 缺陷**：此前多处状态/倍率/活动徽标向 React DOM 传入了 `[styles.pill, ...]` 数组样式，导致徽标在浏览器中丢失样式；现已全部改为语义化 class 渲染，并补充回归测试防止回退。
+- **修复 Windows 下 `test/vendor.test.mjs` 路径解析失败**：将 `new URL('..', import.meta.url).pathname` 替换为 `fileURLToPath(new URL('..', import.meta.url))`，与 `index.js` 保持一致。
+
+### 优化
+
+- **全面升级界面样式与交互体验**：通过 `ctx.effect` 挂载隔离在 `@layer workbuddy-kit` 中的样式表（卸载自动清理），复用宿主 `--dsw-*` 令牌与 `color-mix(in oklab, ...)` 语义浅底/边框；补齐按钮与分段控件的 `:hover:not(:disabled)` / `:active` / `:focus-visible` 反馈、危险操作视觉提示、自动签到原生滑块开关、高密度模型表可视高度（480px）与等宽数字对齐（`tabular-nums`）、细滚动条、粗指针触控高度、减弱动效与 Windows 高对比度（`forced-colors`）兼容。
+- **优化插件图标**：`icon.svg` 改用 SVG `<mask>` 透明镂空徽章边缘，在亮暗主题下均无白边。
+- **全面重写文档与项目介绍**：重写 `README.md`、`README.en.md`、`docs/ARCHITECTURE.md`、`NOTICE.md`，并更新 `package.json`、`locale/zh.json`、`locale/en.json` 中的项目简介，修正历史文档中模式默认值、补丁数量与上游说明的不一致。
+
 ## [1.4.2] - 2026-12-21
 
 en: The context-tier control now really works; the thinking control stops pretending to be one.

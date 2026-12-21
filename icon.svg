@@ -1,9 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="WorkBuddy Kit">
-  <!-- An account card: the bundle's subject is accounts, not models. -->
-  <rect x="7.5" y="8.5" width="17" height="21" rx="3.5" fill="none" stroke="#4f46e5" stroke-width="2"/>
-  <circle cx="16" cy="16" r="2.6" fill="none" stroke="#4f46e5" stroke-width="2"/>
-  <path d="M16 18.6V22" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
-  <!-- The patch badge: the second job, kept small so the silhouette stays one object. -->
-  <circle cx="25.5" cy="25.5" r="6" fill="#65a30d"/>
-  <path d="M22.9 25.6l1.9 1.9 3.4-3.6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <mask id="wbk-card-cutout">
+      <rect width="36" height="36" fill="#ffffff"/>
+      <circle cx="25.5" cy="25.5" r="7.3" fill="#000000"/>
+    </mask>
+  </defs>
+  <!-- Account card: the bundle's primary subject, masked cleanly around the badge for both light and dark themes. -->
+  <g mask="url(#wbk-card-cutout)">
+    <rect x="6.5" y="7.5" width="18" height="21" rx="4" fill="#4f46e5" fill-opacity="0.12" stroke="#4f46e5" stroke-width="2"/>
+    <circle cx="15.5" cy="14.75" r="2.75" fill="none" stroke="#4f46e5" stroke-width="1.9"/>
+    <path d="M11 22.75c.8-2.3 2.5-3.5 4.5-3.5 1.3 0 2.5.45 3.3 1.25" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round"/>
+  </g>
+  <!-- Verified patch badge. -->
+  <circle cx="25.5" cy="25.5" r="5.75" fill="#65a30d"/>
+  <path d="M23.1 25.6l1.75 1.75 3.15-3.35" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

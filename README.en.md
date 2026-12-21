@@ -1,135 +1,227 @@
+<p align="center">
+  <img src="./icon.svg" width="64" height="64" alt="DSH WorkBuddy Kit">
+</p>
+
 <h1 align="center">DSH WorkBuddy Kit</h1>
 
 <p align="center">
-  <em>WorkBuddy (domestic and international) for DeepSeek Harness, self-contained: the provider ships inside this package, so the unmaintained <code>dsh-workbuddy</code> package is no longer required.</em>
+  <strong>All-in-one WorkBuddy (domestic & international) integration and enhancement kit for DeepSeek Harness</strong><br>
+  <em>Bundled Patched Provider · Three Access Modes · JSON Multi-Account Import/Export · Host-Styled Dense Model Table · Zero Runtime Dependencies</em>
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-65a30d" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/dsh-0.2.x%20%7C%200.3.x-4f46e5" alt="DSH 0.2.x / 0.3.x">
-  <img src="https://img.shields.io/badge/runtime_dependencies-zero-brightgreen" alt="zero runtime dependencies">
-  <img src="https://img.shields.io/badge/provider-bundled-0ea5e9" alt="provider bundled">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-65a30d" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x-4f46e5" alt="DSH 0.2.x | 0.3.x">
+  <img src="https://img.shields.io/badge/node-%3E%3D22.19-0f766e" alt="Node >=22.19">
+  <img src="https://img.shields.io/badge/dependencies-zero-16a34a" alt="Zero Dependencies">
+  <img src="https://img.shields.io/badge/bundled_provider-v1.0.27-0ea5e9" alt="Bundled Provider v1.0.27">
 </p>
 
 <p align="center">
-  <a href="./README.md">中文</a> · <b>English</b>
+  <a href="./README.md">中文</a> · <b>English</b> · <a href="./docs/ARCHITECTURE.md">Architecture</a> · <a href="./CHANGELOG.md">Changelog</a>
 </p>
 
 ---
 
-## One line
+## Overview
 
-`dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit` — one command, **no `dsh-workbuddy` install needed**. The provider (upstream 1.0.27's host half, MIT) is bundled under `vendor/` and mounted by this plugin; accounts, balances, model switches, context headroom and the compatibility patches all live here.
+**DSH WorkBuddy Kit** is a self-contained integration and enhancement plugin that connects WorkBuddy (domestic `codebuddy.cn` and international `workbuddy.ai`) to [DeepSeek Harness (DSH)](https://github.com/deepseek-ai).
 
-## Why it no longer depends on upstream
+With **no build step** and **zero runtime dependencies**, it supports both DSH 0.2.x and 0.3.x and solves the practical gaps of running WorkBuddy inside Harness:
 
-`dsh-workbuddy` stopped being maintained and its `engines.dsh` blocks it on DSH 0.3 (the whole bundle contributes no rows, and nothing in the UI explains why). Since 1.2 this plugin **vendors upstream's host half**:
+- **Self-contained across DSH versions**: Ships upstream `dsh-workbuddy@1.0.27`'s MIT-licensed host half pre-patched inside `vendor/`. In `vendor` mode you do not need to install `dsh-workbuddy` separately, and you are not blocked by its `engines.dsh >=0.3.0-rc.4` constraint.
+- **Pre-applied compaction & image-budget fixes**: Includes context window headroom (`contextHeadroom`), downward `max_tokens` clamping (`outputCap`), and image-budget profile fields (`hostContract`), while keeping upstream's `11128` fingerprint sanitization and session headers intact.
+- **Multi-account management & bulk JSON migration**: Opens browser sign-in flows even on headless servers, imports/exports accounts in `buddy-switch` or native provider JSON formats, deduplicates by account ID, and reloads the provider automatically so in-memory caches never overwrite disk files.
+- **Host-native UI across four surfaces**: A plugin configuration card, a host-styled Settings section with a dense model table (multiplier badges, per-model image switches, clickable context tiers, real test & speed probes), a composer credits pill, and a model-menu headroom picker.
 
-- code: `vendor/workbuddy-1.0.27/` (upstream v1.0.27 `lib/index.js` + `lib/host-heartbeat-*.js` + LICENSE + `VENDOR.json` provenance), MIT, attribution kept;
-- mount: this row runs it as a child plugin through `ctx.plugin()` (a directory is not a package, and loader rows can only come from a bundle patch — this is the mechanism that actually works);
-- fixes: three patches are pre-applied at vendoring time, so no patch scripts and no `workbuddy-patch-guard` are needed;
-- result: the `dsh-workbuddy` package can be disabled or removed entirely.
+---
 
-## The three pre-applied fixes
+## Highlights
 
-| Fix | Why |
+| Area | Capabilities |
 | --- | --- |
-| **Context headroom** (`contextWindowHeadroom`) | Declares each model's window 0/5/10% above the real one (default follows config). DSH estimates 4 chars/token, which under-estimates Chinese by 3–5×, so compaction fired too late; declaring slightly *more* moves the threshold past true capacity, where the upstream answers an overflow error pi-ai recognises and DSH retries through compaction instead of failing the turn. |
-| **Output clamp** (`clampOutputTokens`) | Compaction requests carry their own `max_tokens` (65536 by default) while model ceilings differ (`glm-5.4` 32768, `hy4std` 64000). Over-cap values make the upstream answer `11133`, which pi-ai does **not** treat as overflow — nothing retries and compaction always dies. The cap is clamped to the model's own ceiling, only ever downwards. |
-| **Harness profile fields** (`requestImageBudgetCount`, …) | `dsh-llm-pi-ai` has required image-budget fields since 0.2.3; a missing divisor makes the per-image budget `NaN`, and once a history holds a single image every later turn fails. (Upstream fixed this in 1.0.25; 1.0.27 ships it.) |
+| **Three access modes** | `vendor` (recommended, bundled provider with zero extra install), `companion` (default backward-compatible mode that auto-patches & relaxes an installed `dsh-workbuddy`), `gateway` (connects DSH to `buddy-switch`'s local OpenAI-compatible gateway) |
+| **Four patches & enhancements** | `contextHeadroom` (0/5/10% upward headroom), `outputCap` (downward `max_tokens` clamp preventing `11133`), `hostContract` (0.2.3+ image-budget fields), `modelSurface` (per-model image toggle, clickable context tiers, real test/speed probes) |
+| **Accounts & credits** | Per-region account switching/removal, expandable package-grouped credit breakdowns, ≤72h expiry alerts, forced balance refresh, and a live composer credits pill |
+| **JSON import / export** | Accepts flat `buddy-switch` exports, native provider credentials, and provider account lists; reloads the provider after writes |
+| **Security & footprint** | Zero runtime dependencies; Host/Origin allowlist + in-process random control key; status endpoints never expose plaintext tokens |
 
-Upstream's `11128` handling (rewriting prompt fingerprints and inserting line breaks when the gateway matches literal content, plus the session header trio) keeps running with the vendored code — it is the capability easiest to lose when "replacing upstream", and the one most worth keeping.
+---
 
-## Three ways to run it
+## Quick Start
 
-| mode | where the provider runs | extra install | for whom |
-| --- | --- | --- | --- |
-| `vendor` (**default**) | inside this package, mounted with `ctx.plugin()` | none | almost everyone: one command, no upstream dependency |
-| `gateway` | buddy-switch's local gateway (`127.0.0.1:57891/v1`) | run its Docker image or desktop app | when account pools, check-in, quotas and the fingerprint sanitizer should be maintained by an active project |
-| `companion` | an installed `dsh-workbuddy` package, patched and `engines.dsh`-relaxed by this plugin | install `dsh-workbuddy` | existing users of that patch stack |
-
-```yaml
-- id: workbuddy-kit
-  name: dsh-workbuddy-kit
-  config:
-    mode: vendor            # vendor | gateway | companion
-    allowedHosts: ["dsh.example.com"]   # LAN / reverse proxy
-    # gateway:
-    #   baseUrl: http://127.0.0.1:57891/v1
-    #   apiKeyEnv: WORKBUDDY_GATEWAY_KEY
-    #   apiKey: sk-wb-…
-```
-
-In `gateway` mode accounts belong to buddy-switch, so this plugin hides its import/export surfaces.
-
-## Where it shows up
-
-Four places, sharing one account/credits component:
-
-- **Plugins → DSH WorkBuddy**: the full card (mode, sign-in/out, accounts, balance with expandable per-package credits, import/export, patch state, headroom).
-- **Settings → WorkBuddy Kit**: a section styled like DSH's own settings — status line, sign-in/out, accounts (edition, expiry, balance, nearest expiring package), import, export, a dense **model table** (enable checkbox, multiplier and promo badges, per-model image switch, thinking capability as text, **clickable context tiers** — 200K/500K/960K/1M/auto, with a confirmation before dropping below the current value — max output and efforts, per-row real probe/speed test (one tiny request each) and bulk actions in the header), auto check-in, per-region connectivity test, headroom.
-- **Composer credits pill**: the current region's balance, refreshed every 5 minutes; shows `CN … · GL …` when both regions have accounts.
-- **Model menu**: one row, "Context window headroom", three tiers one click away.
-
-Two account semantics, identical in both surfaces: **sign-in** can be used at any time and *adds or updates that account* (merged by uid, others untouched); **sign out** deletes **every** account of that region (credential files and list). Use the per-account 「删除」 to remove just one.
-
-## Account import / export
-
-Import accepts three JSON shapes (paste or pick a file): the flat buddy-switch export (`access_token` / `refresh_token` / `uid` / `domain` / `expiresAt`), the provider's own credential (`accessToken` / `refreshToken` / `expiresAtMs`), or the provider's account file (`{ version: 1, accounts: [{ id, credential }] }`).
-
-Region comes from the domain (`codebuddy.cn` / `copilot.tencent.com` → domestic, `workbuddy.ai` → international); dedup uses the provider's own account id (`<region>-<sha256(uid)[0..20]>`), so re-importing updates instead of duplicating; the selected account stays selected; notes and the auto check-in flag survive; the provider row is reloaded after an import because it caches the account list in memory.
-
-Export writes buddy-switch's flat shape, so accounts move between the two tools either way. The file contains plaintext tokens.
-
-## Configuration
-
-```yaml
-- id: workbuddy-kit
-  name: dsh-workbuddy-kit
-  config:
-    mode: vendor            # see above
-    relaxEngines: true      # companion mode: widen an unmet engines.dsh
-    autoRepair: true        # companion mode: re-apply missing patches
-    autoReload: true        # reload the provider after patching / importing
-    watchIntervalMs: 2500
-    allowedHosts: []
-    # pluginDir: …          # companion mode: where dsh-workbuddy lives
-```
-
-## Security boundary
-
-Both local routes (`/plugins/workbuddy-kit/{status,action}`) pass two gates, the same ones the provider uses: a **Host/Origin allowlist** (drops DNS-rebinding pages) and **an in-process random key** (`x-workbuddy-kit-key`, handed only to the same-origin card). The status document carries no tokens; only the key-protected `export` action returns credentials. The package has zero runtime dependencies and makes no network calls of its own (except a gateway you configure).
-
-## Limitations
-
-- In `vendor` mode upstream's browser half is not shipped, so its check-in notifications and probe overlays are absent (this plugin covers accounts, balances, models, the check-in switch and connectivity testing with its card and settings section).
-- `gateway` mode has not been verified against a real gateway yet (the code is ready: probe `/v1/models`, then write `workbuddy-gw` into `llm-pi-ai`).
-- If upstream changes its interfaces substantially, the vendored copy must be re-carried (`VENDOR.json` documents how).
-
-## Upstream history
-
-| Upstream | What we did |
-| --- | --- |
-| **v1.0.27** (2026-12-20) | Re-vendored: re-applied `contextHeadroom` + `outputCap` (`hostContract` is upstream now). That release fixed credit-row ordering by soonest expiry, added DSH 0.3.x compatibility metadata, React 19 peers, release-update checks and a WorkBuddy-only factory reset, plus JSON account import. Its `engines.dsh` says `>=0.3.0-rc.4`, newer than 0.3.0-rc.2 — the vendor mount path is not subject to that gate. |
-| v1.0.25 | image-budget fields, encrypted desktop auth detection, catalog snapshot + 24 h refresh |
-| v1.0.24 | `onlyReasoning` precedence, fixing the "default effort → 11133" failure |
-
-## Development
+### 1. Install the plugin
 
 ```sh
-node --test                                   # 72 cases, plain node:test, zero dependencies
-WORKBUDDY_PRISTINE=/path/to/1.0.27/index.js node --test   # verify anchors against the real artifact
-node --check client.js
+dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
 ```
 
-CI downloads the real upstream artifact on every push and runs the full suite.
+### 2. Choose an access mode (`vendor` recommended)
+
+Add or edit the `workbuddy-kit` entry in your profile's `cordis.patch.yml`:
+
+```yaml
+- id: workbuddy-kit
+  name: dsh-workbuddy-kit
+  config:
+    mode: vendor # Recommended: mounts the bundled v1.0.27 host half with no dsh-workbuddy install
+    # allowedHosts: ["dsh.example.com"] # Extra Host names when opening DSH Web over LAN / reverse proxy
+```
+
+> **Note**: For backward compatibility with existing setups, omitting `mode` falls back to `companion`. If you do not have `dsh-workbuddy` installed separately, set `mode: vendor` (and disable or uninstall any old `dsh-workbuddy` bundle to avoid duplicate route registration).
+
+### Comparing the three modes
+
+| Mode | Where the provider runs | Extra setup | Best for |
+| --- | --- | --- | --- |
+| `vendor` (**Recommended**) | Bundled in `vendor/workbuddy-1.0.27/`, mounted via `ctx.plugin()` | None | Most users: zero extra packages, works on DSH 0.2.x & 0.3.x, all enhancements built in |
+| `companion` (default fallback) | An installed `dsh-workbuddy` package, auto-patched & `engines.dsh`-relaxed | Install `dsh-workbuddy` | Existing `dsh-workbuddy` users who want to keep their companion patch setup |
+| `gateway` | `buddy-switch` local gateway (`http://127.0.0.1:57891/v1`) | Run `buddy-switch` desktop or Docker | Delegating account pools, check-in, quotas, and outbound sanitization to `buddy-switch` |
+
+Example `gateway` configuration:
+
+```yaml
+- id: workbuddy-kit
+  name: dsh-workbuddy-kit
+  config:
+    mode: gateway
+    gateway:
+      baseUrl: http://127.0.0.1:57891/v1
+      apiKeyEnv: WORKBUDDY_GATEWAY_KEY
+      # apiKey: sk-wb-… # Optional; can also be supplied via the matching environment variable
+```
+
+> In `gateway` mode, accounts belong to `buddy-switch`, so this plugin automatically hides its sign-in and import/export controls.
+
+---
+
+## Four UI Surfaces
+
+The client module registers four native DSH slots that adapt to the host's `--dsw-*` light/dark tokens and Chinese/English locales:
+
+1. **Plugins → DSH WorkBuddy (Configuration Card)**
+   Inspect access mode, `engines.dsh` compatibility & loader row diagnostics, sign in/out per region, switch or remove accounts with expandable credit breakdowns, import/export JSON, manage patches (`companion` mode), and pick context headroom.
+2. **Settings → WorkBuddy Kit (Settings Section)**
+   A daily-driver settings workspace styled to match DSH:
+   - Per-region state overview, sign-in/out, accounts & credits, import/export;
+   - **Dense model table**: enable checkbox, Free / multiplier badges (`x0.11`), upstream promo badges, **per-model image toggle**, thinking capability status (Reasoning only / Cannot disable / Can disable), **clickable context tiers** (`200K / 500K / 960K / 1M / Auto`, with confirmation before capping downward), max output & reasoning efforts, per-model real `Test` / `Speed test` buttons, and header bulk actions;
+   - Auto check-in switch, per-region connectivity tests, and context headroom control.
+3. **Composer Right → Credits Pill**
+   Displays the active account's balance and refreshes every 5 minutes. When both regions are signed in, displays `CN … · GL …`; hovering reveals the account name and soonest-expiring credit package.
+4. **Model Menu → Context Headroom**
+   One-click `0% / 5% / 10%` headroom selector right inside the model dropdown.
+
+### Account semantics
+
+- **Sign in / Sign in another account**: Always available; adds or updates that account by `uid` without touching other saved accounts. Opens the authorization URL in your own browser so headless servers work cleanly.
+- **Sign out**: Scoped per region and deletes **all** stored accounts for that region (including imported ones). To delete a single account, use **Remove** on that account's row.
+
+---
+
+## Pre-applied Fixes & Enhancements
+
+| Item | Scope | Why it exists |
+| --- | --- | --- |
+| **Context headroom** (`contextHeadroom`) | `vendor` & `companion` | DSH estimates ~4 chars/token, under-counting Chinese text by 3–5× so compaction fires too late. Declaring `0% / 5% / 10%` *above* the real window lets upstream return a recognized overflow error so pi-ai retries through compaction instead of failing the turn. |
+| **Output clamp** (`outputCap`) | `vendor` & `companion` | Compaction requests carry a large default `max_tokens` (e.g. 65536), exceeding models with lower ceilings (`glm-5.4` 32768, `hy4std` 64000). Over-cap values trigger upstream `11133` with no retry; clamping downward to each model's ceiling fixes it. |
+| **Harness profile fields** (`hostContract`) | `companion` (upstream since `1.0.25`) | Adds `requestImageBudgetCount` and companion image-budget fields required by `dsh-llm-pi-ai >=0.2.3`, preventing `NaN` image budgets on image-bearing histories. |
+| **Model-table extensions** (`modelSurface`) | `vendor` bundled copy | Exposes full per-model metadata (`maxTokens`, `efforts`, `supportsImages`, `onlyReasoning`), adds persisted per-model image toggles (`setModelImages`), real single-request latency & first-byte testing (`testModel`), and downward context-tier caps (`setModelContextTier`). |
+
+Upstream's `11128` fingerprint handling and session header trio remain active inside the vendored host copy.
+
+---
+
+## Account Import & Export
+
+Paste JSON or choose a `.json` file in any of three shapes:
+
+1. **Flat `buddy-switch` export** (array or object): `{ access_token, refresh_token, uid, nickname, domain, expiresAt, … }`
+2. **Provider credential**: `{ accessToken, refreshToken, expiresAtMs, uid, domain, … }`
+3. **Provider account store**: `{ version: 1, accounts: [{ id, credential }] }`
+
+**Merge rules**:
+- **Region detection**: Derived automatically from `domain` (`codebuddy.cn` / `copilot.tencent.com` → domestic, `workbuddy.ai` → international), with manual override if needed.
+- **Idempotent deduplication**: Uses the provider's native account ID (`<region>-<sha256(uid)[0..20]>`), so re-importing updates in place while preserving the selected account, notes, and auto check-in flags.
+- **Memory sync**: Reloads the provider after writing so its in-memory cache never overwrites the new files.
+
+Export writes the flat `buddy-switch` JSON shape for round-trip portability. **Warning: exported files contain plaintext tokens — store them securely.**
+
+---
+
+## Configuration Reference
+
+Configure under the `workbuddy-kit` row's `config` object in your profile's `cordis.patch.yml`:
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `mode` | `'vendor' \| 'companion' \| 'gateway'` | `'companion'` | Provider access mode (`'vendor'` recommended for zero-dependency installs) |
+| `allowedHosts` | `string[]` | `[]` | Extra `Host` names allowed when accessing DSH Web over LAN or reverse proxy |
+| `relaxEngines` | `boolean` | `true` | In `companion` mode, widens an unmet `engines.dsh` upper bound (backs up `package.json` first) |
+| `autoRepair` | `boolean` | `true` | In `companion` mode, automatically re-applies patches when upstream files change |
+| `autoReload` | `boolean` | `true` | Automatically reloads the provider row / bundle layer after patching or importing |
+| `watchIntervalMs` | `number` | `2500` | Polling interval for upstream entry and manifest stamps (`500–60000` ms) |
+| `bodyLimitBytes` | `number` | `524288` | Maximum JSON body size for local action requests (`64 KiB–4 MiB`) |
+| `pluginDir` | `string` | `''` | Explicit `dsh-workbuddy` directory path in `companion` mode |
+| `dshHome` | `string` | `''` | Explicit `$DSH_HOME` directory override (auto-resolved when empty) |
+| `provider` | `object` | `{}` | Config object passed through to the bundled provider in `vendor` mode |
+| `gateway.baseUrl` | `string` | `'http://127.0.0.1:57891/v1'` | Local gateway URL in `gateway` mode |
+| `gateway.apiKeyEnv` | `string` | `'WORKBUDDY_GATEWAY_KEY'` | Environment variable holding the gateway API key |
+| `gateway.apiKey` | `string` | `''` | Optional inline gateway API key |
+
+---
+
+## Security Boundary
+
+- **Dual-gate local routes**: Both `/plugins/workbuddy-kit/status` and `/plugins/workbuddy-kit/action` enforce a **Host/Origin allowlist** (blocking DNS rebinding) and an **in-process random control key** (`x-workbuddy-kit-key`, held only in component state and never persisted to `localStorage`/`sessionStorage`).
+- **Minimal credential exposure**: The status endpoint returns redacted summaries with no tokens; only key-authenticated `export` requests return credentials.
+- **No external calls**: Zero runtime dependencies and no outbound network traffic of its own (other than a user-configured `gateway`).
+
+---
+
+## Upstream Provenance & Limitations
+
+### Upstream tracking
+
+| Upstream | Notes |
+| --- | --- |
+| **v1.0.27** (2026-12-20) | Currently bundled in `vendor/workbuddy-1.0.27/` with `contextHeadroom`, `outputCap`, and `modelSurface` applied (`hostContract` already upstream). Upstream fixed credit ordering by soonest expiry and added DSH 0.3.x metadata, React 19 peers, update checks, and factory reset. Its `engines.dsh >=0.3.0-rc.4` gate does not restrict `vendor` mode. |
+| v1.0.25 | Upstream added image-budget fields, encrypted desktop credential detection, and catalog snapshots with 24h refresh. |
+| v1.0.24 | Upstream established `onlyReasoning` precedence, resolving the default-effort `11133` failure. |
+
+### Limitations
+
+- `vendor` mode bundles upstream's **host half** only (excluding upstream's browser overlays and CLI); all day-to-day UI is provided by this package's four slots.
+- `gateway` mode is implemented and unit-tested (`/v1/models` probe + `llm-pi-ai` provider writer) but has not yet been end-to-end verified against a live `buddy-switch` instance.
+- Substantial upstream refactors require re-vendoring the host copy (process documented in [`vendor/workbuddy-1.0.27/VENDOR.json`](./vendor/workbuddy-1.0.27/VENDOR.json)).
+
+---
+
+## Development & Testing
+
+No build step is needed; tests run directly on Node.js's built-in `node:test`:
+
+```sh
+# Run the full test suite (host, transforms, accounts, client sandbox)
+npm test
+
+# Syntax check + test suite
+npm run check
+node --check client.js
+
+# Verify patch anchors against an unpatched upstream dsh-workbuddy/lib/index.js
+WORKBUDDY_PRISTINE=/path/to/dsh-workbuddy/lib/index.js npm test
+```
+
+See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for module responsibilities, request flow, and failure policy.
+
+---
 
 ## Credits
 
-- [dsh-workbuddy](https://github.com/Faide-cyber/dsh-workbuddy) (MIT, Faide-cyber) — its host half is vendored here with three fixes pre-applied.
-- [qoder-trae-workbuddy-switch](https://github.com/NextAgentX/qoder-trae-workbuddy-switch) (NextAgentX) — the account export shape, and the local gateway `gateway` mode targets (it implements the 11128 sanitizer and the session header trio).
-- [dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy) (MIT, LaoDing) — the visual reference for this release (host-styled settings, multiplier badges, composer credits pill).
+- [dsh-workbuddy](https://github.com/Faide-cyber/dsh-workbuddy) (MIT, Faide-cyber) — host half vendored here with attribution and pre-applied patches.
+- [qoder-trae-workbuddy-switch](https://github.com/NextAgentX/qoder-trae-workbuddy-switch) (NextAgentX) — flat account export format and the local gateway targeted by `gateway` mode.
+- [dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy) (MIT, LaoDing) — visual reference for the host-styled Settings layout, model multiplier badges, and composer credits pill.
 
 ## License
 
-MIT. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+MIT — see [LICENSE](./LICENSE) and [NOTICE.md](./NOTICE.md).

@@ -39,18 +39,44 @@ function fakeReact() {
 }
 
 /** Evaluate client.js with stubbed browser globals. */
-function loadClient() {
+function loadClient(options = {}) {
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const registrations = []
   const slots = []
   const dictionaries = []
   const cleanups = []
+  const headChildren = []
   let spec
+  const documentStub = {
+    createElement: (tag) => {
+      const node = {
+        tagName: String(tag || '').toUpperCase(),
+        id: '',
+        textContent: '',
+        click: () => {},
+        remove: () => {
+          const idx = headChildren.indexOf(node)
+          if (idx !== -1) headChildren.splice(idx, 1)
+        },
+        style: {}
+      }
+      return node
+    },
+    body: { appendChild: () => {} }
+  }
+  if (options.withHead) {
+    documentStub.head = {
+      appendChild: (node) => {
+        headChildren.push(node)
+      }
+    }
+    documentStub.getElementById = (id) => headChildren.find((node) => node.id === id) ?? null
+  }
   const sandbox = {
     console,
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL: () => {} },
     Blob: class Blob {},
-    document: { createElement: () => ({ click: () => {}, remove: () => {}, style: {} }), body: { appendChild: () => {} } },
+    document: documentStub,
     setTimeout: () => 0,
     clearTimeout: () => {},
     setInterval: () => 0,
@@ -102,7 +128,7 @@ function loadClient() {
     }
   }
   module.apply(ctx)
-  return { registrations, slots, dictionaries, react }
+  return { registrations, slots, dictionaries, react, cleanups, headChildren }
 }
 
 test('registers one locale dictionary covering zh and en', () => {
@@ -172,4 +198,14 @@ test('talks to the kit routes and never persists the control key', () => {
   // load and break every write until a refresh.
   assert.ok(!/localStorage\.(setItem|set)/.test(source), 'the control key must not be persisted')
   assert.ok(!/sessionStorage\.(setItem|set)/.test(source), 'the control key must not be persisted')
+  assert.ok(!/style:\s*\[/.test(source), 'React DOM style props must be plain objects, never arrays')
+})
+
+test('mounts and disposes the scoped stylesheet when document.head is available', () => {
+  const { headChildren, cleanups } = loadClient({ withHead: true })
+  assert.equal(headChildren.length, 1)
+  assert.equal(headChildren[0].id, 'workbuddy-kit-styles')
+  assert.match(headChildren[0].textContent, /@layer workbuddy-kit/)
+  for (const dispose of cleanups) dispose()
+  assert.equal(headChildren.length, 0)
 })
