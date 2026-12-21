@@ -1722,6 +1722,7 @@ async function workBuddyAiWebStatus(deps, options) {
 		scope: catalog.currentScope(),
 		contextWindowHeadroom: (typeof deps.contextWindowHeadroom === "function" ? deps.contextWindowHeadroom() : deps.contextWindowHeadroom) ?? "0",
 		contextWindowHeadroomTiers: CONTEXT_HEADROOM_TIERS,
+		probeConsent: (typeof deps.probeConsent === "function" ? deps.probeConsent() : deps.probeConsent) === true,
 		freeIds,
 		priceSource: "upstream",
 		...regionStatuses.length === 0 ? {} : { regions: regionStatuses },
@@ -1874,6 +1875,17 @@ function parseAction(text) {
 			tier: String(tier)
 		};
 	}
+	if (action === "testModel") {
+		const model = wrapped["model"];
+		const region = wrapped["region"];
+		if (typeof model !== "string" || model.trim() === "") return void 0;
+		if (region !== void 0 && region !== "cn" && region !== "global") return void 0;
+		return {
+			action: "testModel",
+			model: model.trim(),
+			...region === void 0 ? {} : { region }
+		};
+	}
 	if (action === "setModelImages") {
 		const model = wrapped["model"];
 		const enabled = wrapped["enabled"];
@@ -1897,10 +1909,13 @@ function parseAction(text) {
 	}
 	if (action === "probe") {
 		const model = wrapped["model"];
+		const region = wrapped["region"];
 		if (typeof model !== "string" || model.trim() === "") return void 0;
+		if (region !== void 0 && region !== "cn" && region !== "global") return void 0;
 		return {
 			action: "probe",
-			model: model.trim()
+			model: model.trim(),
+			...region === void 0 ? {} : { region }
 		};
 	}
 	if (action === "loginStart" || action === "loginPoll" || action === "logout") {
@@ -2065,6 +2080,9 @@ function workBuddyAiControlHandler(deps, key) {
 						tier: action.tier
 					});
 					return;
+				case "testModel":
+					json(res, 200, await deps.testModel(action.model, action.region));
+					return;
 				case "setModelImages":
 					deps.setModelImages(action.model, action.enabled);
 					json(res, 200, {
@@ -2081,7 +2099,7 @@ function workBuddyAiControlHandler(deps, key) {
 					});
 					return;
 				case "probe":
-					json(res, 200, await deps.probe(action.model));
+					json(res, 200, await deps.probe(action.model, action.region));
 					return;
 				case "loginStart":
 					json(res, 200, {
@@ -2663,6 +2681,19 @@ function apply(ctx, config) {
 		consent: () => current().probeConsent === true
 	});
 	/**
+	* The domestic catalog needs its own probe service: the one above is bound to the
+	* international catalog, so a CN model id answered "unknown model". Both share the
+	* result store (keyed by model fingerprint); a given id is normally enabled in one
+	* region only, so the overlap is acceptable.
+	*/
+	const cnProbeService = new WorkBuddyProbeService({
+		store: probeStore,
+		catalog: cnCatalog,
+		credentials: cnStore,
+		client,
+		consent: () => current().probeConsent === true
+	});
+	/**
 	* Whether a model can be probed by hand: it reasons and the upstream declares
 	* no effort set for it.
 	*
@@ -3044,6 +3075,7 @@ function apply(ctx, config) {
 			probe: () => probeSection(),
 			controlKey,
 			contextWindowHeadroom: () => current().contextWindowHeadroom,
+			probeConsent: () => current().probeConsent === true,
 			allowedHosts: () => current().allowedHosts ?? [],
 			checkinStates,
 			growthStates,
@@ -3052,8 +3084,9 @@ function apply(ctx, config) {
 		});
 		const applyModelSwitches = (models, enabled, region) => applyModelSwitchWrite(catalogFor(region ?? "global"), models, enabled, (ids) => persistConfigPatch(region === "cn" ? { cnDisabledModels: [...ids] } : { disabledModels: [...ids] }), refreshModels);
 		registerWorkBuddyControlRoute(webCtx, {
-			probe: async (modelId) => {
-				const result = await probeService.probe(modelId, true);
+			probe: async (modelId, region) => {
+				const service = region === "cn" ? cnProbeService : probeService;
+				const result = await service.probe(modelId, true);
 				if (result.state === "ok") refreshModels();
 				return result;
 			},
@@ -3064,6 +3097,40 @@ function apply(ctx, config) {
 			setContextWindowHeadroom: (tier) => {
 				persistConfigPatch({ contextWindowHeadroom: tier });
 				refreshModels();
+			},
+			testModel: async (modelId, region) => {
+				const target = region === "cn" ? cnStore : store;
+				let credential;
+				try {
+					credential = await target.resolve();
+				} catch (error) {
+					return { state: "failed", reason: `no credential: ${String(error?.message ?? error).slice(0, 160)}` };
+				}
+				const body = JSON.stringify({
+					model: modelId,
+					messages: [{ role: "user", content: "ping" }],
+					max_tokens: 1,
+					stream: true
+				});
+				const controller = new AbortController();
+				const started = Date.now();
+				try {
+					const result = await client.chatStream(credential, body, controller.signal);
+					if (!result.ok) return { state: "failed", ms: Date.now() - started, status: result.status, reason: String(result.message).slice(0, 200) };
+					let firstByteMs;
+					const reader = result.response.body?.getReader?.();
+					if (reader !== void 0) {
+						try {
+							await reader.read();
+							firstByteMs = Date.now() - started;
+						} catch {} finally {
+							controller.abort();
+						}
+					}
+					return { state: "ok", model: modelId, ms: Date.now() - started, ...firstByteMs === void 0 ? {} : { firstByteMs } };
+				} catch (error) {
+					return { state: "failed", ms: Date.now() - started, reason: String(error?.message ?? error).slice(0, 200) };
+				}
 			},
 			setModelImages: (model, enabled) => {
 				const disabled = new Set(current().imagesDisabled ?? []);
