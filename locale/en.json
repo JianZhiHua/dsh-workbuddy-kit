@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WorkBuddy Kit",
-    "description": "All-in-one WorkBuddy (domestic & international) integration and enhancement kit for DeepSeek Harness. Supports bundled provider (v1.0.27 host half, MIT, pre-patched with context headroom, output clamping, and model-table extensions), companion auto-patching, and buddy-switch local gateway modes. Ships a plugin configuration card, a host-styled Settings section (multi-account sign-in/out, expandable credit breakdowns, JSON import/export, dense model table with multiplier/promo badges, per-model image switches, clickable context tiers, real test & speed probes, auto check-in, per-region connectivity tests), a composer credits pill, and a model-menu headroom picker. Zero runtime dependencies, no build step."
+    "description": "Standalone all-in-one WorkBuddy (domestic & international) plugin for DeepSeek Harness: ships a complete built-in provider with zero external or runtime dependencies and no build step. Includes a plugin configuration card, a host-styled Settings section (multi-account sign-in/out, expandable credit breakdowns, buddy-switch compatible JSON import/export, dense model table with multiplier/promo badges, per-model image switches, clickable context tiers, real test & speed probes, auto check-in, per-region connectivity tests), a composer credits pill, and a model-menu headroom picker."
   }
 }

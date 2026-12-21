@@ -13,11 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Download a pristine dsh-workbuddy bundle
+      - name: Run syntax checks and tests
         run: |
-          curl -sSL -o /tmp/workbuddy.tar.gz https://github.com/Faide-cyber/dsh-workbuddy/archive/refs/tags/v1.0.26.tar.gz
-          mkdir -p /tmp/workbuddy && tar xzf /tmp/workbuddy.tar.gz -C /tmp/workbuddy --strip-components=1
-      - name: Test against the real bundle
-        env:
-          WORKBUDDY_PRISTINE: /tmp/workbuddy/lib/index.js
-        run: npm test
+          npm run check
+          node --check client.js

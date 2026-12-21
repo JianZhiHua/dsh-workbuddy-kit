@@ -2,7 +2,7 @@
   "name": "dsh-workbuddy-kit",
   "version": "1.4.2",
   "displayName": "DSH WorkBuddy Kit",
-  "description": "All-in-one WorkBuddy integration kit for DeepSeek Harness: supports bundled provider (v1.0.27, MIT), companion patching, and buddy-switch gateway modes; includes JSON multi-account import/export, host-styled Settings & model table (multipliers, per-model image switches, clickable context tiers, real test/speed probes), and a composer credits pill. Zero runtime dependencies, no build step.",
+  "description": "Standalone all-in-one WorkBuddy (domestic & international) plugin for DeepSeek Harness: ships a complete self-contained provider with zero upstream or runtime dependencies, buddy-switch JSON multi-account import/export, a host-styled Settings & dense model table (multipliers, per-model image switches, clickable context tiers, real test & speed probes), a composer credits pill, and a model-menu context headroom picker.",
   "type": "module",
   "license": "MIT",
   "private": false,
@@ -42,7 +42,7 @@
     "deepseek",
     "workbuddy",
     "workbuddy-ai",
-    "dsh-workbuddy",
+    "buddy-switch",
     "multi-account"
   ],
   "repository": {

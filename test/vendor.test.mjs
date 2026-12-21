@@ -34,16 +34,16 @@ test('the vendored copy is present and self-describing', () => {
   }
 })
 
-test('a provider row that is already active blocks the mount', async () => {
-  const ctx = { plugin() { throw new Error('ctx.plugin must not be called when a row is active') } }
+test('a legacy external dsh-workbuddy row that is still active blocks the mount', async () => {
+  const ctx = { plugin() { throw new Error('ctx.plugin must not be called when a conflicting row is active') } }
   const result = await mountVendored({
     ctx,
     packageDir,
     providerConfig: {},
-    rowStatus: { present: true, enabled: true, phase: 'active' }
+    conflictRow: { present: true, enabled: true, phase: 'active' }
   })
   assert.equal(result.state, 'skipped')
-  assert.match(result.note, /disable that bundle/)
+  assert.match(result.note, /disable or remove/)
 })
 
 test('a directory without the vendored entry fails without throwing', async () => {
@@ -51,7 +51,7 @@ test('a directory without the vendored entry fails without throwing', async () =
     ctx: { plugin() {} },
     packageDir: '/nonexistent-package-dir',
     providerConfig: {},
-    rowStatus: { present: false, enabled: false }
+    conflictRow: { present: false, enabled: false }
   })
   assert.equal(result.state, 'failed')
   assert.equal(typeof result.error, 'string')

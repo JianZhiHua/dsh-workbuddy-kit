@@ -4,18 +4,23 @@
 
 ## [Unreleased]
 
-en: Scoped CSS polish across all four UI surfaces, React DOM pill-style bug fix, Windows test fix, and complete documentation rewrite.
+en: Fully standalone architecture (removed companion & gateway modes and upstream dependency), scoped CSS polish across all four UI surfaces, React DOM badge-style fix, and complete documentation rewrite.
+
+### 变更（独立全量架构）
+
+- **彻底移除 `companion` 与 `gateway` 模式及模式切换**：插件改为纯独立全量运行，安装即自动挂载内置核心，不再依赖外部 `dsh-workbuddy` 包或上游补丁链路；移除 `lib/transforms.mjs`、`lib/patch.mjs`、`lib/compat.mjs`、`lib/manifest.mjs`、`lib/gateway.mjs` 及对应测试与 CI 外部拉包步骤。
+- **插件页配置卡片归属自身页面**：`plugins.bundle.config` 注册键改为 `dsh-workbuddy-kit`，卡片移除模式/兼容/补丁区块，新增核心运行状态与一键热重载；保留 `buddy-switch` JSON 批量导入导出（导入后优先在进程内热重载内置核心）。
 
 ### 修复
 
 - **修复 7 处 React DOM 数组 `style` 缺陷**：此前多处状态/倍率/活动徽标向 React DOM 传入了 `[styles.pill, ...]` 数组样式，导致徽标在浏览器中丢失样式；现已全部改为语义化 class 渲染，并补充回归测试防止回退。
-- **修复 Windows 下 `test/vendor.test.mjs` 路径解析失败**：将 `new URL('..', import.meta.url).pathname` 替换为 `fileURLToPath(new URL('..', import.meta.url))`，与 `index.js` 保持一致。
+- **修复 Windows 下 `test/vendor.test.mjs` 路径解析失败**：将 `new URL('..', import.meta.url).pathname` 替换为 `fileURLToPath(new URL('..', import.meta.url))`。
 
 ### 优化
 
 - **全面升级界面样式与交互体验**：通过 `ctx.effect` 挂载隔离在 `@layer workbuddy-kit` 中的样式表（卸载自动清理），复用宿主 `--dsw-*` 令牌与 `color-mix(in oklab, ...)` 语义浅底/边框；补齐按钮与分段控件的 `:hover:not(:disabled)` / `:active` / `:focus-visible` 反馈、危险操作视觉提示、自动签到原生滑块开关、高密度模型表可视高度（480px）与等宽数字对齐（`tabular-nums`）、细滚动条、粗指针触控高度、减弱动效与 Windows 高对比度（`forced-colors`）兼容。
 - **优化插件图标**：`icon.svg` 改用 SVG `<mask>` 透明镂空徽章边缘，在亮暗主题下均无白边。
-- **全面重写文档与项目介绍**：重写 `README.md`、`README.en.md`、`docs/ARCHITECTURE.md`、`NOTICE.md`，并更新 `package.json`、`locale/zh.json`、`locale/en.json` 中的项目简介，修正历史文档中模式默认值、补丁数量与上游说明的不一致。
+- **全面重写文档与项目介绍**：重写 `README.md`、`README.en.md`、`docs/ARCHITECTURE.md`、`NOTICE.md`，并更新 `package.json`、`locale/zh.json`、`locale/en.json`，统一独立全量产品口径。
 
 ## [1.4.2] - 2026-12-21
 

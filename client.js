@@ -1,30 +1,22 @@
 /**
- * Browser half: the configuration card on the `dsh-workbuddy` bundle page of the
- * Plugins panel, plus one compact row in the model menu.
+ * Browser half of the standalone WorkBuddy Kit bundle.
  *
- * Three jobs, all of them things the provider's own browser half cannot do:
+ * Registers four native DSH slots with a single scoped CSS layer (`@layer workbuddy-kit`):
  *
- * 1. **Import accounts from a JSON export** instead of one browser sign-in per
- *    account. The provider's store is two JSON files it owns end to end, so this
- *    bundle's Host half writes them directly and reloads the provider row; here
- *    the text is pasted or picked, split into batches, and the Host's verdict is
- *    reported. Tokens never leave the machine: paste and POST both stay on a
- *    loopback route.
- * 2. **Keep two known upstream defects patched.** The Host engine inspects and
- *    rewrites the installed bundle; this card reports each transform's state and
- *    offers apply / restore / reload. The engine never writes a file it could not
- *    parse, so a refused transform names the anchor that moved instead.
- * 3. **Pick the context-window headroom** without editing a YAML config: a
- *    three-way control in the card and one row in the model menu, both driving
- *    the provider control action the headroom patch adds.
- *
- * The sign-in block is kept from the original card for the reason it existed
- * there: the provider asks its own Host to open the authorization page with a
- * local browser launcher, which is a no-op on a headless server. Here the URL is
- * opened in the user's own browser while completion is still polled Host-side.
+ * 1. `plugins.bundle.config` (`key: 'dsh-workbuddy-kit'`) — configuration card
+ *    on this plugin's own Plugins page (bundled provider status, sign-in/out,
+ *    multi-account list & credit breakdowns, `buddy-switch` JSON import/export,
+ *    and context-window headroom).
+ * 2. `settings.section` (`id: 'workbuddy-kit'`) — host-styled Settings page with
+ *    accounts, dense model table (multipliers, promo badges, per-model image
+ *    switches, thinking state, clickable context tiers, real test/speed probes),
+ *    auto check-in switch, connectivity checks, and headroom control.
+ * 3. `conversation.input.right` (`id: 'workbuddy-kit-credits'`) — composer balance pill.
+ * 4. `conversation.input.model.options` (`id: 'workbuddy-kit-headroom'`) — quick
+ *    headroom selector inside the model menu.
  *
  * Everything visible goes through the `workbuddy-kit` dictionary; every request
- * is abortable; the per-process control keys live only in component state.
+ * is abortable; per-process control keys live only in component state.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-workbuddy-kit',
@@ -35,16 +27,16 @@ window.__ModuleLoader__.load({
     /** Dictionary namespace owned by this plugin. */
     const NS = 'workbuddy-kit';
     /** Bundle whose page hosts the card. */
-    const PACKAGE_NAME = 'dsh-workbuddy';
+    const PACKAGE_NAME = 'dsh-workbuddy-kit';
     /** This kit's status route (read-only, Host/Origin fenced). */
     const KIT_STATUS_PATH = '/plugins/workbuddy-kit/status';
     /** This kit's action route; every call needs the per-process key. */
     const KIT_ACTION_PATH = '/plugins/workbuddy-kit/action';
     /** Header carrying this kit's control key. */
     const KIT_KEY_HEADER = 'x-workbuddy-kit-key';
-    /** The provider's own read route (sign-in state, accounts, model scope). */
+    /** The bundled provider's read route (sign-in state, accounts, model catalog). */
     const PROVIDER_STATUS_PATH = '/plugins/dsh-workbuddy/status';
-    /** The provider's own control route; sign-in and account actions go here. */
+    /** The bundled provider's control route; sign-in and model actions go here. */
     const PROVIDER_CONTROL_PATH = '/plugins/dsh-workbuddy/control';
     /** Header carrying the provider's control key. */
     const PROVIDER_KEY_HEADER = 'x-workbuddy-control-key';
@@ -63,14 +55,12 @@ window.__ModuleLoader__.load({
       { value: '960k', tokens: 960000 },
       { value: '1m', tokens: 1000000 }
     ];
-    /** The headroom tiers the patch understands, as strings (the config values). */
+    /** The headroom tiers supported by the bundled provider, as strings. */
     const HEADROOM_TIERS = ['0', '5', '10'];
     /** How often the composer credit pill re-reads the provider status. */
     const CREDITS_POLL_MS = 5 * 60 * 1000;
     /** A balance package running out within this window earns one warning line. */
     const CREDIT_WARNING_MS = 72 * 60 * 60 * 1000;
-    /** The transform whose application enables the headroom control. */
-    const HEADROOM_TRANSFORM = 'contextHeadroom';
     /**
      * How long a model-menu read stays usable. The row mounts whenever the model
      * menu opens, so this cache turns repeated opens into zero requests while
@@ -81,14 +71,13 @@ window.__ModuleLoader__.load({
     /** Simplified Chinese copy. */
     const zh = {
       title: 'WorkBuddy 增强包',
-      subtitle: '接入与维护',
-      kitVersion: '增强包 v{version}',
-      providerVersion: 'dsh-workbuddy {version}',
-      providerMissing: 'dsh-workbuddy 未安装',
+      subtitle: '账号与模型管理',
+      kitVersion: 'v{version}',
+      providerVersion: '内置核心 v{version}',
       refresh: '刷新',
       retry: '重试',
       loading: '正在读取状态…',
-      summaryLine: 'v{version} · {accounts} 个账号 · 补丁 {applied}/{total}',
+      summaryLine: 'v{version} · {accounts} 个账号',
       summaryUnavailable: '状态不可用',
       summaryLoading: '读取中…',
       failed: '状态接口返回 HTTP {status}',
@@ -96,79 +85,26 @@ window.__ModuleLoader__.load({
       regionGlobal: '国际版',
       regionCn: '国内版',
       regionOther: '区域 {region}',
-      providerTitle: '供应商状态',
-      providerLoading: '正在读取 dsh-workbuddy 状态…',
-      providerUnavailable: '读不到 dsh-workbuddy 的状态（插件可能被停用或还没加载）。',
-      compatMismatch:
-        '与当前 DSH {runtime} 不兼容：dsh-workbuddy {version} 只声明支持 {engines}，插件行因此没有被加载，账号和模型都用不了。',
-      compatExemptHint: '如果已为这个版本加了版本豁免，可以忽略这条。',
-      compatTitle: '版本兼容',
-      compatFacts: '当前 DSH {runtime}、provider {version}、声明 {engines}',
-      compatOk: '兼容',
-      compatBlocked: '不兼容，未加载',
-      compatUnknown: '无法判定',
-      compatRelax: '放宽并重载',
-      compatRelaxBusy: '正在放宽…',
-      compatRelaxed: '已把 engines.dsh 放宽到 {engines}，并重载了插件。',
-      compatRelaxFailed: '放宽失败：{message}',
-      compatAlreadyOk: '声明已经接受当前 DSH，没有改动。',
-      compatRestore: '恢复 manifest 备份',
-      compatRestoreBusy: '正在恢复…',
-      compatRestoreConfirm: '恢复 manifest 备份会把 dsh-workbuddy 的 package.json 改回备份内容，确定吗？',
-      compatRestored: '已恢复 manifest 备份 {file}。',
-      compatRestoreFailed: '恢复 manifest 备份失败：{message}',
-      compatManualHint: '本行的 config.relaxEngines 为 false：只有在上面手动点「放宽并重载」才会改写声明。',
-      compatBackups: 'manifest 备份 {count} 个',
-      rowMissing: '没有装载行',
-      rowPhase: '装载行状态：{phase}',
-      rowDiagnostic: '装载行诊断：{detail}',
-      rowHint: '只有装载行处于 active 才代表它真的在服务。',
-      modeTitle: '接入方式',
-      modeFacts: '模式：{mode}',
-      modeCompanion: '伴生（修补已安装的 dsh-workbuddy）',
-      modeVendor: '内置 provider',
-      modeGateway: 'buddy-switch 网关',
-      modeVendorLine: '内置 provider v{version}（已含 {patches} 项修复）',
-      modeCompanionExtra: '另外还有两种接入方式：内置 provider 和 buddy-switch 网关，在插件行的 cordis.patch.yml 里用 mode 切换。',
-      modeCompanionNote: '伴生模式要求这台机器上真的装了 dsh-workbuddy，补丁在上游升级后需要重打（本插件会自动重打）。',
-      modeVendorNote: '内置模式不依赖任何外部包，但修复随本包发布，升级本包才能拿到新修复。',
-      modeGatewayNote: '网关模式的账号、令牌刷新、签到和配额都在 buddy-switch 里，DSH 只是它的一个客户端。',
-      modeSwitchNote: '切换模式要改插件行的 cordis.patch.yml 再重载这个插件——卡片不会自己改模式。',
+      providerTitle: '运行状态',
+      providerLoading: '正在读取 WorkBuddy 运行状态…',
+      providerUnavailable: '读不到 WorkBuddy 服务状态（内置核心可能未就绪或正在重载）。',
+      providerReload: '重载核心',
+      providerReloadBusy: '正在重载…',
+      providerReloadOk: 'WorkBuddy 核心已重载。',
+      providerReloadFailed: '重载失败：{message}',
       vendorIdle: '未挂载',
-      vendorMounted: '已挂载',
+      vendorMounted: '运行中',
       vendorSkipped: '已跳过',
-      vendorFailed: '挂载失败',
-      vendorAt: '挂载时间 {at}',
-      gatewayFacts: '网关 {baseUrl} · provider {providerId} · 密钥变量 {env}',
-      gatewayKeyHint: '这一行没有配置网关密钥（{env}）：请在插件行里配 apiKey 或同名环境变量，卡片不收集密钥。',
-      gatewayOwnedNote: '账号、令牌刷新、签到和配额由 buddy-switch 管理，本卡片不会写它的存储。',
-      gatewayUnavailable: '读不到网关配置。',
-      gatewayProbe: '探测',
-      gatewayProbeBusy: '正在探测…',
-      gatewayProbeNever: '还没有探测过这个网关。',
-      gatewayProbeOk: '网关可用：{count} 个模型。',
-      gatewayProbeFailed: '网关探测失败：{message}',
-      gatewayProbeAt: '上次探测 {at}',
-      gatewayApply: '写入 DSH provider',
-      gatewayApplyBusy: '正在写入…',
-      gatewayApplied: '已写入 provider {providerId}（{count} 个模型）。',
-      gatewayApplyWarning: 'provider 已写入，但密钥写入凭据库失败：{message}',
-      gatewayApplyFailed: '写入失败：{message}',
-      gatewayUnreachable: '网关不可达：{message}',
-      gatewayRemove: '移除 provider',
-      gatewayRemoveBusy: '正在移除…',
-      gatewayRemoveConfirm: '从 profile 的 llm-pi-ai 配置里删除 provider {providerId}？',
-      gatewayRemoved: '已移除 provider {providerId}。',
+      vendorFailed: '启动失败',
+      vendorAt: '启动时间 {at}',
       settingsNav: 'WorkBuddy 增强包',
-      settingsTitle: 'WorkBuddy 设置（增强包）',
+      settingsTitle: 'WorkBuddy 设置',
       settingsStateTitle: '状态',
-      settingsRegionLine: '{region}：{signedIn} · 账号 {count} · {scope}',
-      settingsUnavailable: '读不到 dsh-workbuddy 的状态，依赖它的控件暂时不可用（provider 被停用、还没加载，或运行在别的模式）。',
-      settingsUnavailableVendor: '内置 provider 当前是 {state}，没有可控制的 provider。',
-      settingsUnavailableGateway: '当前是 buddy-switch 网关模式：DSH 里没有 provider 可配置，账号和配额都在 buddy-switch 里。',
+      settingsUnavailable: '读不到 WorkBuddy 服务状态，依赖它的控件暂时不可用。',
+      settingsUnavailableVendor: '内置核心当前状态为「{state}」，相关控件暂不可用。',
       modelsTitle: '模型',
       modelsEnabledCount: '已启用 {count} 个',
-      modelRefresh: '从 WorkBuddy 刷新',
+      modelRefresh: '刷新模型目录',
       modelRefreshBusy: '刷新中…',
       modelTestEnabled: '一键测试启用模型',
       modelTestAll: '一键测试所有模型',
@@ -181,21 +117,21 @@ window.__ModuleLoader__.load({
       modelTestOk: '正常 · {ms} ms',
       modelTestFailed: '失败 · {reason}',
       modelSpeedResult: '首字 {firstByteMs} ms · 总 {ms} ms',
-      modelNoCredentialNotice: '上游没有可用凭证：{message}',
+      modelNoCredentialNotice: '当前区域没有可用凭证：{message}',
       modelMaxContext: '最大上下文 {window}',
       modelMaxOutput: '最大输出 {tokens}',
       modelEfforts: '推理强度: {list}',
       modelImages: '图片',
-      modelImagesUnsupported: '上游声明这个模型不支持图片。',
-      modelThinkingLocked: '上游声明不可关闭思考',
+      modelImagesUnsupported: '该模型不支持图片输入。',
+      modelThinkingLocked: '该模型不可关闭思考',
       modelOnlyReasoning: '仅思考',
-      modelOnlyReasoningNote: '上游只跑思考模式',
+      modelOnlyReasoningNote: '该模型仅支持思考模式',
       modelThinkingLockedWord: '不可关闭',
       modelThinkingOffered: '可关闭（本插件不提供）',
-      modelThinkingOfferedTitle: '上游修复的正是「发 off 会触发 11133」这个陷阱，所以这里不提供该开关。',
+      modelThinkingOfferedTitle: '直接发送 off 会触发 11133 错误，因此不提供关闭开关。',
       modelThinkingAvailable: '可关闭',
       modelContextTierLabel: '上下文档位',
-      modelContextTierHint: '档位是向下封顶；自动表示跟随上游声明，并叠加「上下文余量」。',
+      modelContextTierHint: '档位用于向下封顶；自动表示跟随模型默认窗口并叠加「上下文余量」。',
       modelContextAria: '上下文 {window}',
       modelTierAuto: '自动',
       modelTierConfirm: '把「{model}」的上下文封顶到 {window}：已经超过这个长度的会话会在下一次请求时被判为溢出。确定吗？',
@@ -214,9 +150,9 @@ window.__ModuleLoader__.load({
       settingsConnectOk: '连通正常。',
       settingsConnectFailed: '检测失败：{message}',
       settingsLatency: '延迟 {ms} ms',
-      settingsHeadroomUnavailable: 'provider 没有暴露余量档位（补丁未应用或版本不支持）。',
+      settingsHeadroomUnavailable: '当前未暴露上下文余量档位。',
       settingsModelAria: '模型 {model}',
-      settingsFooter: '账号导入 / 导出与补丁状态在「插件 → DSH WorkBuddy」的卡片里。',
+      settingsFooter: '账号导入 / 导出与运行状态也可在「插件 → DSH WorkBuddy Kit」卡片中管理。',
       settingsActionFailed: '操作失败：{message}',
       modelRate: '倍率 {rate}',
       modelRateUnknown: '倍率 —',
@@ -228,7 +164,7 @@ window.__ModuleLoader__.load({
       creditsPillDetail: '{name} {date} 到期',
       logout: '登出',
       logoutConfirm: '登出「{region}」会删除该区全部 {count} 个账号（含导入的），不是只登出一个。确定吗？',
-      logoutConfirmNoCount: '登出「{region}」会删除该区由插件保存的全部账号（含导入的），不是只登出一个。确定吗？',
+      logoutConfirmNoCount: '登出「{region}」会删除该区保存的全部账号（含导入的），不是只登出一个。确定吗？',
       logoutFailed: '登出失败：{message}',
       logoutHint: '登出按区域进行，会清空该区全部账号（含导入的）；只想移除一个账号，请点该行的「删除」。',
       accountCredits: '余额 {total}',
@@ -253,7 +189,7 @@ window.__ModuleLoader__.load({
       off: '关',
       loginTitle: '账号登录',
       loginHint:
-        '插件原本让宿主机自己打开授权页，但这台机器上没有浏览器，所以打不开（「设置 → WorkBuddy」里那个「登录」按钮因此在服务器上点了没反应）。点下面的按钮，授权页会在你自己的浏览器里打开；服务器只负责等结果。',
+        '点击下方按钮会在你的浏览器中打开授权页（无头服务器也可直接使用），服务端自动等待授权完成。',
       loginGlobal: '登录国际版',
       loginCn: '登录国内版',
       loginWaiting: '已打开授权页，等你完成授权…',
@@ -266,7 +202,7 @@ window.__ModuleLoader__.load({
       loginAddHint: '再登录会按 uid 新增或更新这个账号，其余账号不受影响。',
       accountsTitle: '账号',
       accountsHint: '切换立刻生效；删除会移除该账号的凭证（无法撤销）。',
-      accountsEmpty: '还没有导入任何账号。',
+      accountsEmpty: '还没有任何账号，可点击上方登录或通过下方导入 JSON。',
       accountCurrent: '当前',
       accountUse: '切换',
       accountRemove: '删除',
@@ -275,11 +211,11 @@ window.__ModuleLoader__.load({
       accountEditionEducation: '教育版',
       accountEditionUnknown: '版本未知',
       accountExpires: '{date} 到期',
-      accountManual: '切换和删除走 dsh-workbuddy 的控制接口；读不到它的状态时按钮不可用。',
+      accountManual: '切换和删除需要内置核心处于运行状态。',
       accountsError: '账号文件读取失败：{detail}',
       importTitle: '导入账号',
       importHint:
-        '粘贴账号 JSON（buddy-switch 等扩展导出的数组，或单个账号对象；支持 access_token / refresh_token 形式，也支持插件自己的 credential 形式），或选择一个 JSON 文件。导入后账号直接可用，不必再逐个点授权。',
+        '粘贴或选择 JSON 文件导入账号，直接支持 buddy-switch 导出的扁平 JSON 数组/对象，也兼容原生 credential 与账号列表格式。导入后自动重载立即生效。',
       importPlaceholder: '[{ "access_token": "…", "refresh_token": "…", "uid": "…", "nickname": "…" }]',
       importPick: '选择 JSON 文件…',
       importRegionAuto: '自动判定',
@@ -288,74 +224,54 @@ window.__ModuleLoader__.load({
       importCount: '识别到 {count} 条记录',
       importBatch: '正在导入第 {index}/{total} 批…',
       importDone: '导入完成：新增 {added} 个，更新 {updated} 个。',
-      importReloadOk: 'dsh-workbuddy 已重载，新账号已在内存里生效。',
+      importReloadOk: 'WorkBuddy 核心已重载，新账号已在内存里生效。',
       importReloadStale:
-        'dsh-workbuddy 没有重载成功（{detail}）。它内存里仍是旧账号列表，下次刷新可能把旧列表写回文件——请到插件页手动重载一次。',
+        '核心重载未完成（{detail}）。请点击上方「重载核心」或在插件页重载，避免旧缓存覆盖文件。',
       importEmpty: '没有解析出任何账号记录。',
       importBroken: 'JSON 解析失败：{message}',
       importPartial: '已导入 {count} 个后失败：{message}',
       importNoRegion: '自动判定无法确定区域（{indexes} 等 {count} 条没有域名）。请手动选择国内版或国际版。',
       importShape: '第 {index} 条不是账号对象。',
-      importPosition: '语句里第 {position} 条',
+      importPosition: '第 {position} 条',
       importTokenHint: '这一条缺少 access_token。',
       importUnknownRegionHint: '自动判定失败时，请手动选择国内版或国际版再试。',
       importKeyStale: '控制密钥已失效（服务可能重启过），请刷新后重试。',
       exportTitle: '导出账号',
-      exportHint: '导出的是明文凭据（含 access_token / refresh_token），只导到你自己信任的地方。',
+      exportHint: '导出为 buddy-switch 兼容的明文 JSON（含 access_token / refresh_token），请妥善保管。',
       exportSubmit: '导出 JSON',
       exportRunning: '正在导出…',
       exportDone: '已导出 {count} 个账号。',
       exportEmpty: '没有可导出的账号。',
       exportFailed: '导出失败：{message}',
-      patchTitle: '兼容补丁',
-      patchHint:
-        '两个补丁都会就地改写 dsh-workbuddy 的入口文件。应用前先整份校验锚点，结果必须能通过语法检查才会写盘，写盘前还会留一份备份。',
-      patchApplied: '已应用',
-      patchReady: '待应用',
-      patchUnsupported: '不匹配',
-      patchMissing: '未找到',
-      patchApply: '应用补丁',
-      patchRestore: '恢复备份',
-      patchRestoreConfirm: '恢复最近一次备份会覆盖当前的 dsh-workbuddy 入口文件，确定吗？',
-      patchReload: '重载插件',
-      patchBusy: '处理中…',
-      patchAppliedDone: '已应用：{ids}',
-      patchNothing: '没有需要应用的补丁。',
-      patchRestored: '已恢复到备份 {file}。',
-      patchFailed: '操作失败：{message}',
-      patchUnsupportedHint: '上游文件里找不到这些锚点：{anchors}。等这个包适配新版本后再试。',
-      patchBackups: '备份 {count} 个',
-      patchNoProvider: '没有找到 dsh-workbuddy 的入口文件，无法打补丁。',
+      actionFailed: '操作失败：{message}',
       reloadTitle: '最近一次重载',
       reloadOk: '成功',
       reloadFailed: '失败',
       reloadLine: '{at} · {state}',
       reloadDetail: '{entry}：{application}',
       reloadNever: '还没有重载记录。',
-      anchor: '{label} ×{count}',
       headroomTitle: '上下文余量',
       headroomHint:
         '在模型真实窗口之上多声明 0/5/10%，让压缩在真实容量之后触发，而不是整轮请求失败。只会调大，不会调小。',
-      headroomDisabled: '需要先应用「上下文档位余量」补丁，这里才能调整。',
+      headroomDisabled: '内置核心就绪后可在此调整上下文余量。',
       headroomFailed: '设置失败：{message}',
       headroomOption: '{percent}%',
       headroomAria: '上下文余量 {percent}%',
       headroomSaving: '正在保存…',
-      whereTitle: '其余配置在「设置 → WorkBuddy」',
-      whereBody: '模型范围、禁用模型、自动签到和连通检测都在那个面板里完成。这张卡片负责账号导入和补丁。'
+      whereTitle: '模型管理与高级设置见「设置 → WorkBuddy 增强包」',
+      whereBody: '模型表（倍率徽标、图片开关、上下文档位、测试/测速）、自动签到与连通检测都在设置页中完成。'
     };
 
     /** English copy. */
     const en = {
       title: 'WorkBuddy Kit',
-      subtitle: 'Integration and maintenance',
-      kitVersion: 'kit v{version}',
-      providerVersion: 'dsh-workbuddy {version}',
-      providerMissing: 'dsh-workbuddy is not installed',
+      subtitle: 'Accounts & models',
+      kitVersion: 'v{version}',
+      providerVersion: 'Core v{version}',
       refresh: 'Refresh',
       retry: 'Retry',
-      loading: 'Reading the status…',
-      summaryLine: 'v{version} · {accounts} account(s) · patches {applied}/{total}',
+      loading: 'Reading status…',
+      summaryLine: 'v{version} · {accounts} account(s)',
       summaryUnavailable: 'Status unavailable',
       summaryLoading: 'Reading…',
       failed: 'The status route answered HTTP {status}',
@@ -363,79 +279,26 @@ window.__ModuleLoader__.load({
       regionGlobal: 'International',
       regionCn: 'Domestic',
       regionOther: 'Region {region}',
-      providerTitle: 'Provider state',
-      providerLoading: 'Reading the dsh-workbuddy status…',
-      providerUnavailable: 'The dsh-workbuddy status is unreachable (the provider may be disabled or not loaded yet).',
-      compatMismatch:
-        'Incompatible with this DSH {runtime}: dsh-workbuddy {version} declares support for {engines} only, so the loader skips every row it contributes — accounts and models are unavailable.',
-      compatExemptHint: 'If a version exemption was granted for this pair, ignore this.',
-      compatTitle: 'Version compatibility',
-      compatFacts: 'DSH {runtime} · provider {version} · declares {engines}',
-      compatOk: 'Compatible',
-      compatBlocked: 'Incompatible, not loaded',
-      compatUnknown: 'Cannot tell',
-      compatRelax: 'Widen and reload',
-      compatRelaxBusy: 'Widening…',
-      compatRelaxed: 'Widened engines.dsh to {engines} and reloaded the plugin.',
-      compatRelaxFailed: 'Could not widen the range: {message}',
-      compatAlreadyOk: 'The declaration already accepts this DSH; nothing changed.',
-      compatRestore: 'Restore manifest backup',
-      compatRestoreBusy: 'Restoring…',
-      compatRestoreConfirm: 'Restoring the manifest backup rewrites dsh-workbuddy’s package.json. Continue?',
-      compatRestored: 'Restored the manifest backup {file}.',
-      compatRestoreFailed: 'Could not restore the manifest backup: {message}',
-      compatManualHint: 'This row sets config.relaxEngines to false, so the declaration is only widened by the button above.',
-      compatBackups: '{count} manifest backup(s)',
-      rowMissing: 'No loader row',
-      rowPhase: 'Loader row: {phase}',
-      rowDiagnostic: 'Row diagnostic: {detail}',
-      rowHint: 'Only an `active` row is actually serving.',
-      modeTitle: 'Access mode',
-      modeFacts: 'Mode: {mode}',
-      modeCompanion: 'Companion (patch the installed dsh-workbuddy)',
-      modeVendor: 'Bundled provider',
-      modeGateway: 'buddy-switch gateway',
-      modeVendorLine: 'Bundled provider v{version} (includes {patches} fix(es))',
-      modeCompanionExtra: 'Two more access modes exist — a bundled provider and the buddy-switch gateway — selected with `mode` in the plugin row’s cordis.patch.yml.',
-      modeCompanionNote: 'Companion mode needs an installed dsh-workbuddy, and the patches must be re-applied after an upstream upgrade (this bundle does that automatically).',
-      modeVendorNote: 'Vendor mode needs no external package, but its fixes ship with this bundle — upgrade it to get new ones.',
-      modeGatewayNote: 'In gateway mode, accounts, token refresh, check-in and quota live in buddy-switch; DSH is only a client.',
-      modeSwitchNote: 'Switching modes means editing the plugin row’s cordis.patch.yml and reloading this bundle — the card never changes modes itself.',
+      providerTitle: 'Runtime state',
+      providerLoading: 'Reading WorkBuddy runtime status…',
+      providerUnavailable: 'WorkBuddy runtime status is unreachable (the bundled core may still be starting or reloading).',
+      providerReload: 'Reload core',
+      providerReloadBusy: 'Reloading…',
+      providerReloadOk: 'WorkBuddy core reloaded.',
+      providerReloadFailed: 'Reload failed: {message}',
       vendorIdle: 'Not mounted',
-      vendorMounted: 'Mounted',
+      vendorMounted: 'Running',
       vendorSkipped: 'Skipped',
       vendorFailed: 'Failed',
-      vendorAt: 'Mounted at {at}',
-      gatewayFacts: 'Gateway {baseUrl} · provider {providerId} · key variable {env}',
-      gatewayKeyHint: 'This row carries no gateway key ({env}): set apiKey in the plugin row or the same-named environment variable; the card never collects secrets.',
-      gatewayOwnedNote: 'Accounts, token refresh, check-in and quota belong to buddy-switch; this card never writes its store.',
-      gatewayUnavailable: 'No gateway configuration is available.',
-      gatewayProbe: 'Probe',
-      gatewayProbeBusy: 'Probing…',
-      gatewayProbeNever: 'This gateway has not been probed yet.',
-      gatewayProbeOk: 'Gateway reachable: {count} model(s).',
-      gatewayProbeFailed: 'Gateway probe failed: {message}',
-      gatewayProbeAt: 'Last probed {at}',
-      gatewayApply: 'Write DSH provider',
-      gatewayApplyBusy: 'Writing…',
-      gatewayApplied: 'Wrote provider {providerId} ({count} model(s)).',
-      gatewayApplyWarning: 'The provider was written, but storing the key failed: {message}',
-      gatewayApplyFailed: 'Could not write the provider: {message}',
-      gatewayUnreachable: 'The gateway is unreachable: {message}',
-      gatewayRemove: 'Remove provider',
-      gatewayRemoveBusy: 'Removing…',
-      gatewayRemoveConfirm: 'Delete provider {providerId} from the profile’s llm-pi-ai config?',
-      gatewayRemoved: 'Removed provider {providerId}.',
+      vendorAt: 'Started at {at}',
       settingsNav: 'WorkBuddy Kit',
-      settingsTitle: 'WorkBuddy settings (kit)',
+      settingsTitle: 'WorkBuddy settings',
       settingsStateTitle: 'State',
-      settingsRegionLine: '{region}: {signedIn} · {count} account(s) · {scope}',
-      settingsUnavailable: 'The dsh-workbuddy status is unreachable, so the controls that depend on it are disabled (the provider is disabled, not loaded yet, or running in another mode).',
-      settingsUnavailableVendor: 'The bundled provider is {state}, so there is no provider to control.',
-      settingsUnavailableGateway: 'This is buddy-switch gateway mode: no provider runs in DSH, and accounts and quota live in buddy-switch.',
+      settingsUnavailable: 'WorkBuddy runtime status is unreachable, so controls that depend on it are temporarily disabled.',
+      settingsUnavailableVendor: 'Bundled core state is “{state}”, so runtime controls are unavailable.',
       modelsTitle: 'Models',
       modelsEnabledCount: '{count} enabled',
-      modelRefresh: 'Refresh from WorkBuddy',
+      modelRefresh: 'Refresh catalog',
       modelRefreshBusy: 'Refreshing…',
       modelTestEnabled: 'Test enabled models',
       modelTestAll: 'Test all models',
@@ -448,21 +311,21 @@ window.__ModuleLoader__.load({
       modelTestOk: 'OK · {ms} ms',
       modelTestFailed: 'Failed · {reason}',
       modelSpeedResult: 'first byte {firstByteMs} ms · total {ms} ms',
-      modelNoCredentialNotice: 'Upstream has no usable credential: {message}',
+      modelNoCredentialNotice: 'No usable credential in this region: {message}',
       modelMaxContext: 'context {window}',
       modelMaxOutput: 'output {tokens}',
       modelEfforts: 'reasoning: {list}',
       modelImages: 'Images',
-      modelImagesUnsupported: 'Upstream declares this model does not accept images.',
-      modelThinkingLocked: 'Upstream declares thinking cannot be disabled',
+      modelImagesUnsupported: 'This model does not accept image inputs.',
+      modelThinkingLocked: 'Thinking cannot be disabled for this model',
       modelOnlyReasoning: 'Reasoning only',
-      modelOnlyReasoningNote: 'Upstream only runs reasoning mode',
+      modelOnlyReasoningNote: 'This model only runs in reasoning mode',
       modelThinkingLockedWord: 'Cannot disable',
-      modelThinkingOffered: 'Disable available (not offered here)',
-      modelThinkingOfferedTitle: 'Offering off is the 11133 trap upstream fixed, so this UI does not offer that switch.',
+      modelThinkingOffered: 'Disable available (not offered)',
+      modelThinkingOfferedTitle: 'Sending off triggers a 11133 error, so this switch is intentionally omitted.',
       modelThinkingAvailable: 'Can disable',
       modelContextTierLabel: 'Context tier',
-      modelContextTierHint: 'Tiers cap the window downward; auto follows the upstream declaration plus Context headroom.',
+      modelContextTierHint: 'Tiers cap the window downward; Auto follows the default window plus Context headroom.',
       modelContextAria: 'Context {window}',
       modelTierAuto: 'Auto',
       modelTierConfirm: 'Cap “{model}” at {window}: a session already holding more tokens will be flagged as overflow on its next request. Continue?',
@@ -481,9 +344,9 @@ window.__ModuleLoader__.load({
       settingsConnectOk: 'Reachable.',
       settingsConnectFailed: 'Check failed: {message}',
       settingsLatency: '{ms} ms',
-      settingsHeadroomUnavailable: 'The provider exposes no headroom tier (patch not applied or unsupported version).',
+      settingsHeadroomUnavailable: 'Context headroom tiers are currently unavailable.',
       settingsModelAria: 'Model {model}',
-      settingsFooter: 'Account import/export and patch status live on the Plugins → DSH WorkBuddy card.',
+      settingsFooter: 'Account import/export and runtime status are also available on the Plugins → DSH WorkBuddy Kit card.',
       settingsActionFailed: 'The action failed: {message}',
       modelRate: 'rate {rate}',
       modelRateUnknown: 'rate —',
@@ -495,7 +358,7 @@ window.__ModuleLoader__.load({
       creditsPillDetail: '{name} expires {date}',
       logout: 'Sign out',
       logoutConfirm: 'Signing out of {region} deletes all {count} account(s) in that region (imported ones included) — it does not just sign one out. Continue?',
-      logoutConfirmNoCount: 'Signing out of {region} deletes every account the plugin stored for that region (imported ones included) — it does not just sign one out. Continue?',
+      logoutConfirmNoCount: 'Signing out of {region} deletes every stored account for that region (imported ones included) — it does not just sign one out. Continue?',
       logoutFailed: 'Could not sign out: {message}',
       logoutHint: 'Signing out is per region and clears every account there (imported ones included); to remove a single account, use Remove on its row.',
       accountCredits: 'Balance {total}',
@@ -520,7 +383,7 @@ window.__ModuleLoader__.load({
       off: 'off',
       loginTitle: 'Account sign-in',
       loginHint:
-        'The provider asks its own host to open the authorization page, which cannot work on a headless server — that is also why the sign-in button in Settings > WorkBuddy does nothing here. The buttons below open it in your browser instead; the server only waits for the result.',
+        'Opens the authorization page directly in your browser (works on headless servers too) while the host waits for completion.',
       loginGlobal: 'Sign in (international)',
       loginCn: 'Sign in (domestic)',
       loginWaiting: 'Authorization page opened — waiting for you to finish…',
@@ -530,10 +393,10 @@ window.__ModuleLoader__.load({
       loginCancel: 'Cancel',
       loginFailed: 'Could not start sign-in: {message}',
       loginAddAccount: 'Sign in another account',
-      loginAddHint: 'Signing in again adds or updates that account by uid; the other accounts are untouched.',
+      loginAddHint: 'Signing in again adds or updates that account by uid; other accounts are untouched.',
       accountsTitle: 'Accounts',
       accountsHint: 'Switching applies immediately; removing deletes that account credential (cannot be undone).',
-      accountsEmpty: 'No account has been imported yet.',
+      accountsEmpty: 'No accounts yet — sign in above or import JSON below.',
       accountCurrent: 'current',
       accountUse: 'Switch',
       accountRemove: 'Remove',
@@ -542,11 +405,11 @@ window.__ModuleLoader__.load({
       accountEditionEducation: 'education',
       accountEditionUnknown: 'edition unknown',
       accountExpires: 'expires {date}',
-      accountManual: 'Switch and remove go through the dsh-workbuddy control route; without its status they are unavailable.',
+      accountManual: 'Switching and removing require the bundled core to be running.',
       accountsError: 'The account file could not be read: {detail}',
       importTitle: 'Import accounts',
       importHint:
-        'Paste account JSON (an array exported by buddy-switch and friends, or a single account object; `access_token` / `refresh_token` shape, or the provider’s own `credential` shape), or pick a JSON file. Imported accounts work right away — no authorization page per account.',
+        'Paste or pick a JSON file — supports flat buddy-switch exports (array or object) as well as native credential and account-store files. Automatically reloads the core after import.',
       importPlaceholder: '[{ "access_token": "…", "refresh_token": "…", "uid": "…", "nickname": "…" }]',
       importPick: 'Choose a JSON file…',
       importRegionAuto: 'Detect automatically',
@@ -555,63 +418,44 @@ window.__ModuleLoader__.load({
       importCount: '{count} record(s) detected',
       importBatch: 'Importing batch {index}/{total}…',
       importDone: 'Import finished: {added} added, {updated} updated.',
-      importReloadOk: 'dsh-workbuddy was reloaded, so the new accounts are live in memory.',
+      importReloadOk: 'WorkBuddy core reloaded — new accounts are live in memory.',
       importReloadStale:
-        'dsh-workbuddy did not reload ({detail}). It still holds the old list in memory and may write that list back over the files on its next refresh — reload the provider row from the Plugins page.',
+        'Core reload did not finish ({detail}). Click “Reload core” above or reload the plugin so stale in-memory state does not overwrite the files.',
       importEmpty: 'No account record could be read from that document.',
       importBroken: 'Could not parse the JSON: {message}',
       importPartial: 'Failed after importing {count} account(s): {message}',
       importNoRegion:
         'Automatic detection cannot decide the region ({count} record(s) such as #{indexes} name no domain). Pick domestic or international manually.',
       importShape: 'Record {index} is not an account object.',
-      importPosition: 'record {position} in the request',
+      importPosition: 'record {position}',
       importTokenHint: 'That record has no access_token.',
       importUnknownRegionHint: 'When automatic detection fails, choose domestic or international yourself and retry.',
       importKeyStale: 'The control key is stale (the server may have restarted). Refresh and try again.',
       exportTitle: 'Export accounts',
-      exportHint: 'The export contains plaintext credentials (access_token / refresh_token). Only download it somewhere you trust.',
+      exportHint: 'Exports a buddy-switch compatible plaintext JSON (access_token / refresh_token). Store it securely.',
       exportSubmit: 'Export JSON',
       exportRunning: 'Exporting…',
       exportDone: 'Exported {count} account(s).',
       exportEmpty: 'There is no account to export.',
       exportFailed: 'Export failed: {message}',
-      patchTitle: 'Compatibility patches',
-      patchHint:
-        'Both patches rewrite the installed dsh-workbuddy entry file. Every anchor is checked first, the result must pass a syntax check before it is written, and the previous file is backed up.',
-      patchApplied: 'Applied',
-      patchReady: 'Ready',
-      patchUnsupported: 'Mismatch',
-      patchMissing: 'Missing',
-      patchApply: 'Apply patches',
-      patchRestore: 'Restore backup',
-      patchRestoreConfirm: 'Restoring the newest backup overwrites the current dsh-workbuddy entry file. Continue?',
-      patchReload: 'Reload plugin',
-      patchBusy: 'Working…',
-      patchAppliedDone: 'Applied: {ids}',
-      patchNothing: 'Nothing needed to be applied.',
-      patchRestored: 'Restored the backup {file}.',
-      patchFailed: 'The action failed: {message}',
-      patchUnsupportedHint: 'These anchors are missing from the upstream file: {anchors}. Retry once this package supports the new release.',
-      patchBackups: '{count} backup(s)',
-      patchNoProvider: 'The dsh-workbuddy entry file was not found, so nothing can be patched.',
+      actionFailed: 'The action failed: {message}',
       reloadTitle: 'Last reload',
       reloadOk: 'succeeded',
       reloadFailed: 'failed',
       reloadLine: '{at} · {state}',
       reloadDetail: '{entry}: {application}',
       reloadNever: 'No reload has happened yet.',
-      anchor: '{label} ×{count}',
       headroomTitle: 'Context headroom',
       headroomHint:
         'Declare 0/5/10% more than a model’s real window so compaction fires just past true capacity instead of failing the turn. It only ever grows the window, never shrinks it.',
-      headroomDisabled: 'Apply the context-window headroom patch before this can be adjusted.',
+      headroomDisabled: 'Available once the bundled core is running.',
       headroomFailed: 'Could not save the setting: {message}',
       headroomOption: '{percent}%',
       headroomAria: 'Context headroom {percent}%',
       headroomSaving: 'Saving…',
-      whereTitle: 'Other configuration lives in Settings > WorkBuddy',
+      whereTitle: 'Models & advanced settings live in Settings → WorkBuddy Kit',
       whereBody:
-        'Model scope, disabled models, auto check-in and connectivity checks all happen in that panel. This card handles account import and the patches.'
+        'The dense model table (multipliers, image switches, context tiers, test/speed probes), auto check-in, and connectivity checks live on the Settings page.'
     };
 
     /** Interpolate `{name}` placeholders. */
@@ -1184,13 +1028,6 @@ window.__ModuleLoader__.load({
       return undefined;
     }
 
-    /** The localized name of one access mode. */
-    function modeName(t, mode) {
-      if (mode === 'vendor') return t('modeVendor');
-      if (mode === 'gateway') return t('modeGateway');
-      return t('modeCompanion');
-    }
-
     /**
      * One line for a `connectivity` answer.
      *
@@ -1310,43 +1147,6 @@ window.__ModuleLoader__.load({
       if (edition === 'education') return t('accountEditionEducation');
       if (edition === 'personal') return t('accountEditionPersonal');
       return t('accountEditionUnknown');
-    }
-
-    /** The transform with the given id in a status document, when present. */
-    function transformOf(document, id) {
-      if (!asRecord(document) || !asRecord(document.provider) || !Array.isArray(document.provider.transforms)) return undefined;
-      return document.provider.transforms.filter(function find(entry) {
-        return asRecord(entry) && entry.id === id;
-      })[0];
-    }
-
-    /** Tone suffix for a transform state. */
-    function stateTone(state) {
-      if (state === 'applied') return 'ok';
-      if (state === 'ready') return 'warn';
-      if (state === 'unsupported') return 'err';
-      return 'muted';
-    }
-
-    /** Localized label for a transform state. */
-    function stateLabel(t, state) {
-      if (state === 'applied') return t('patchApplied');
-      if (state === 'ready') return t('patchReady');
-      if (state === 'unsupported') return t('patchUnsupported');
-      return t('patchMissing');
-    }
-
-    /** The offending anchor labels of an `unsupported` transform. */
-    function anchorText(t, problems) {
-      if (!Array.isArray(problems)) return '';
-      return problems
-        .filter(function keep(problem) {
-          return asRecord(problem) && typeof problem.label === 'string';
-        })
-        .map(function each(problem) {
-          return tf(t, 'anchor', { label: problem.label, count: problem.count });
-        })
-        .join('、');
     }
 
     /**
@@ -1520,206 +1320,13 @@ window.__ModuleLoader__.load({
             return total + (asRecord(region) && Array.isArray(region.accounts) ? region.accounts.length : 0);
           }, 0)
         : 0;
-      const transforms = asRecord(data.provider) && Array.isArray(data.provider.transforms) ? data.provider.transforms : [];
-      const applied = transforms.filter(function isApplied(entry) {
-        return asRecord(entry) && entry.state === 'applied';
-      }).length;
       return h('span', { style: styles.summary, 'data-workbuddy-kit-summary': true },
-        tf(t, 'summaryLine', { version: version, accounts: accounts, applied: applied, total: transforms.length }));
+        tf(t, 'summaryLine', { version: version, accounts: accounts }));
     }
 
     /**
-     * Access mode: which provider path is live in this process.
-     *
-     * The bundle has three, and the mode decides which of the card's other blocks
-     * can even be meaningful:
-     *   - `companion` patches an installed `dsh-workbuddy` — the original card;
-     *   - `vendor` mounts the provider shipped inside this package, so there is
-     *     nothing on disk to patch and nothing to relax;
-     *   - `gateway` points DSH at buddy-switch's OpenAI-compatible gateway and
-     *     runs no provider here at all, so the account store belongs to that
-     *     application and this card must not touch it.
-     *
-     * The block comes first in the card because it explains why later blocks are
-     * absent, and it states the trade-off instead of silently hiding things.
-     */
-    function ModeBlock(props) {
-      const t = props.t;
-      const mode = props.mode === 'vendor' || props.mode === 'gateway' ? props.mode : 'companion';
-      const vendor = asRecord(props.vendor) ? props.vendor : {};
-      const gateway = asRecord(props.gateway) ? props.gateway : {};
-      const key = props.kitKey;
-      const changed = props.onChanged;
-      const [busy, setBusy] = React.useState(null);
-      const [note, setNote] = React.useState(null);
-      const [failure, setFailure] = React.useState(null);
-      const alive = useAlive();
-
-      const probeNow = function probeNow() {
-        if (key === undefined || busy !== null) return;
-        setBusy('probe');
-        setNote(null);
-        setFailure(null);
-        postKit(key, { action: 'gatewayProbe' }).then(function finished(result) {
-          if (!alive.current) return;
-          setBusy(null);
-          const payload = result.payload;
-          const verdict = payload !== undefined && asRecord(payload.probe) ? payload.probe : null;
-          if (verdict === null) {
-            setFailure(failureText(t, result, 'gatewayProbeFailed'));
-            return;
-          }
-          // A probe that fails to reach the gateway is an answer, not an action
-          // failure: the Host reports both cases with the same shape.
-          setNote(verdict.ok === true
-            ? { tone: 'ok', text: tf(t, 'gatewayProbeOk', { count: Array.isArray(verdict.models) ? verdict.models.length : 0 }) }
-            : { tone: 'warn', text: tf(t, 'gatewayProbeFailed', { message: shownText(verdict.error === null ? 'HTTP ' + String(verdict.status) : verdict.error) }) });
-          changed();
-        });
-      };
-
-      const applyNow = function applyNow(remove) {
-        if (key === undefined || busy !== null) return;
-        if (remove && !window.confirm(tf(t, 'gatewayRemoveConfirm', { providerId: shownText(gateway.providerId) }))) return;
-        setBusy(remove ? 'remove' : 'apply');
-        setNote(null);
-        setFailure(null);
-        const request = { action: 'gatewayApply' };
-        if (remove) request.remove = true;
-        postKit(key, request).then(function finished(result) {
-          if (!alive.current) return;
-          setBusy(null);
-          const payload = result.payload;
-          if (!result.ok) {
-            const detail = result.detail !== '' ? result.detail : result.error;
-            if (result.error === 'gateway-unreachable') {
-              setFailure(tf(t, 'gatewayUnreachable', { message: shownText(detail) }));
-            } else {
-              setFailure(failureText(t, result, 'gatewayApplyFailed'));
-            }
-            changed();
-            return;
-          }
-          const written = payload !== undefined && asRecord(payload.written) ? payload.written : {};
-          const providerId = shownText(written.providerId === undefined ? gateway.providerId : written.providerId);
-          const warning = payload !== undefined && typeof payload.warning === 'string' ? payload.warning : '';
-          setNote(warning !== ''
-            ? { tone: 'warn', text: tf(t, 'gatewayApplyWarning', { message: warning }) }
-            : remove
-              ? { tone: 'ok', text: tf(t, 'gatewayRemoved', { providerId: providerId }) }
-              : { tone: 'ok', text: tf(t, 'gatewayApplied', {
-                  providerId: providerId,
-                  count: Array.isArray(written.models) ? written.models.length : 0
-                }) });
-          changed();
-        });
-      };
-
-      const modeLabel = modeName(t, mode);
-      const patches = Array.isArray(vendor.patches) ? vendor.patches.filter(function keep(entry) { return typeof entry === 'string'; }) : [];
-      const facts = [tf(t, 'modeFacts', { mode: modeLabel })];
-      if (mode === 'vendor') {
-        facts.push(tf(t, 'modeVendorLine', { version: shownText(vendor.version), patches: patches.length }));
-      }
-      if (mode === 'gateway') {
-        facts.push(tf(t, 'gatewayFacts', {
-          baseUrl: shownText(gateway.baseUrl),
-          providerId: shownText(gateway.providerId),
-          env: shownText(gateway.apiKeyEnv)
-        }));
-      }
-      const body = [
-        h('span', { key: 'title', className: 'wbk-section-title' }, t('modeTitle')),
-        h('span', { key: 'facts', className: 'wbk-facts' }, facts.join(' · '))
-      ];
-
-      if (mode === 'companion') {
-        body.push(h('span', { key: 'companion-extra', className: 'wbk-hint' }, t('modeCompanionExtra')));
-      }
-
-      if (mode === 'vendor') {
-        const state = typeof vendor.state === 'string' ? vendor.state : 'idle';
-        body.push(h('div', { key: 'vendor-state', className: 'wbk-inline' },
-          h('span', { className: 'wbk-pill wbk-pill--' + vendorStateTone(state) }, vendorStateLabel(t, state)),
-          typeof vendor.at === 'string' && vendor.at !== ''
-            ? h('span', { className: 'wbk-facts' }, tf(t, 'vendorAt', { at: vendor.at })) : null));
-        // `note` and `error` are the Host's own sentences about the mount attempt;
-        // they are diagnostics, not dictionary copy.
-        if (typeof vendor.note === 'string' && vendor.note !== '') {
-          body.push(h('span', { key: 'vendor-note', className: 'wbk-hint' }, vendor.note));
-        }
-        if (typeof vendor.error === 'string' && vendor.error !== '') {
-          body.push(h('p', { key: 'vendor-error', className: 'wbk-banner wbk-banner--err', role: 'status' }, vendor.error));
-        }
-      }
-
-      if (mode === 'gateway') {
-        const probe = asRecord(gateway.probe) ? gateway.probe : null;
-        body.push(h('span', { key: 'gateway-owned', className: 'wbk-hint' }, t('gatewayOwnedNote')));
-        if (gateway.baseUrl === undefined) {
-          body.push(h('span', { key: 'gateway-missing', style: styles.warn }, t('gatewayUnavailable')));
-        }
-        if (probe === null) {
-          body.push(h('span', { key: 'probe-never', className: 'wbk-hint' }, t('gatewayProbeNever')));
-        } else {
-          const modelCount = Array.isArray(probe.models) ? probe.models.length : 0;
-          const ok = probe.ok === true;
-          body.push(h('span', { key: 'probe-line', style: ok ? styles.ok : styles.warn },
-            ok
-              ? tf(t, 'gatewayProbeOk', { count: modelCount })
-              : tf(t, 'gatewayProbeFailed', { message: shownText(probe.error === null ? 'HTTP ' + String(probe.status) : probe.error) })));
-          if (typeof probe.at === 'string' && probe.at !== '') {
-            body.push(h('span', { key: 'probe-at', className: 'wbk-facts' }, tf(t, 'gatewayProbeAt', { at: probe.at })));
-          }
-        }
-        if (gateway.hasKey === false) {
-          body.push(h('span', { key: 'key-hint', style: styles.warn }, tf(t, 'gatewayKeyHint', { env: shownText(gateway.apiKeyEnv) })));
-        }
-        body.push(h('div', { key: 'actions', className: 'wbk-actions' },
-          h('button', {
-            key: 'probe', type: 'button', className: 'wbk-btn',
-            disabled: key === undefined || busy !== null, onClick: probeNow
-          }, busy === 'probe' ? t('gatewayProbeBusy') : t('gatewayProbe')),
-          h('button', {
-            key: 'apply', type: 'button', className: 'wbk-btn wbk-btn--primary',
-            disabled: key === undefined || busy !== null,
-            onClick: function onClick() { applyNow(false); }
-          }, busy === 'apply' ? t('gatewayApplyBusy') : t('gatewayApply')),
-          h('button', {
-            key: 'remove', type: 'button', className: 'wbk-btn wbk-btn--danger',
-            disabled: key === undefined || busy !== null,
-            onClick: function onClick() { applyNow(true); }
-          }, busy === 'remove' ? t('gatewayRemoveBusy') : t('gatewayRemove'))));
-      }
-
-      // The trade-off, one sentence per mode, plus the one thing the card cannot
-      // do for the reader: change the mode itself.
-      body.push(h('span', { key: 'tradeoff', className: 'wbk-hint' },
-        mode === 'vendor' ? t('modeVendorNote') : mode === 'gateway' ? t('modeGatewayNote') : t('modeCompanionNote')));
-      body.push(h('span', { key: 'switch', className: 'wbk-hint' }, t('modeSwitchNote')));
-      if (note !== null) {
-        body.push(h('p', { key: 'note', className: note.tone === 'warn' ? 'wbk-banner wbk-banner--warn' : 'wbk-banner wbk-banner--ok', role: 'status' }, note.text));
-      }
-      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
-
-      return h('div', { key: 'mode', className: 'wbk-section', 'data-workbuddy-kit-mode': true }, body);
-    }
-
-    /**
-     * The bundle's own Settings page.
-     *
-     * Why it exists: in `vendor` mode this bundle mounts the provider's *host*
-     * half only, and upstream's browser half (which owns the "WorkBuddy" settings
-     * section) is not shipped. The provider then has no settings UI at all, which
-     * reads as "the settings page lost WorkBuddy". In `companion` mode upstream's
-     * section still exists, so this one is a separate entry with its own id and a
-     * label that cannot be confused with theirs.
-     *
-     * It drives exactly the provider's own control route and never touches the
-     * account store: import/export and the patch report stay on the plugin card,
-     * which is the only surface that writes the kit's files. The `close` prop a
-     * section receives is deliberately unused — the footer names the card instead
-     * of navigating away from settings.
+     * The bundle's Settings page: accounts, dense model table, auto check-in,
+     * connectivity tests, and context headroom.
      */
     function SettingsSection(props) {
       const t = typeof props.t === 'function' ? props.t : boundCopy();
@@ -1769,16 +1376,13 @@ window.__ModuleLoader__.load({
 
       const kitData = asRecord(kitState.data) ? kitState.data : null;
       const providerData = asRecord(providerState.data) ? providerState.data : null;
-      const mode = kitData !== null && asRecord(kitData.kit) && typeof kitData.kit.mode === 'string' ? kitData.kit.mode : 'companion';
-      const vendorState = kitData !== null && asRecord(kitData.vendor) && typeof kitData.vendor.state === 'string' ? kitData.vendor.state : null;
+      const bundledState = kitData !== null && asRecord(kitData.provider) && typeof kitData.provider.state === 'string'
+        ? kitData.provider.state : null;
       const key = providerData !== null && typeof providerData.controlKey === 'string' ? providerData.controlKey : undefined;
       const kitKey = kitData !== null && typeof kitData.key === 'string' ? kitData.key : undefined;
       const kitRegions = kitData !== null && Array.isArray(kitData.accounts) ? kitData.accounts : [];
       const regions = providerData !== null && Array.isArray(providerData.regions) ? providerData.regions.filter(asRecord) : [];
       const signedInRegions = regions.filter(function signed(region) { return region.signedIn === true; });
-      // Gateway mode owns accounts, token refresh, check-in and quota in
-      // buddy-switch, so no account surface may appear here.
-      const accountsVisible = mode !== 'gateway';
       const available = providerData !== null && key !== undefined;
       const disabled = !available || busy !== null;
 
@@ -2181,16 +1785,13 @@ window.__ModuleLoader__.load({
         : [];
       const headroomTiers = tiers.length > 0 ? tiers : HEADROOM_TIERS;
 
-      // One sentence, not a wall of errors: the reason differs per mode and the
-      // controls below stay visible but disabled so the section keeps its shape.
       let unavailable = null;
       if (!available) {
-        if (mode === 'gateway') unavailable = t('settingsUnavailableGateway');
-        else if (mode === 'vendor' && vendorState !== 'mounted') {
-          const stateLabel = vendorState === null ? shownText(null) : vendorStateLabel(t, vendorState);
-          unavailable = tf(t, 'settingsUnavailableVendor', { state: stateLabel });
+        if (bundledState !== null && bundledState !== 'mounted') {
+          unavailable = tf(t, 'settingsUnavailableVendor', { state: vendorStateLabel(t, bundledState) });
+        } else {
+          unavailable = t('settingsUnavailable');
         }
-        else unavailable = t('settingsUnavailable');
       }
 
       const stateLines = regions.map(function each(region, index) {
@@ -2258,31 +1859,25 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'wbk-root wbk-settings', 'data-workbuddy-kit-settings': true },
         h('div', { className: 'wbk-head' },
           h('h3', { className: 'wbk-title' }, t('settingsTitle')),
-          h('span', { className: 'wbk-pill wbk-pill--brand' }, tf(t, 'modeFacts', { mode: modeName(t, mode) })),
           h('span', { className: 'wbk-head-spacer' },
             h('button', { type: 'button', className: 'wbk-btn', onClick: reloadAll }, t('refresh')))),
         unavailable === null ? null : h('p', { className: 'wbk-banner wbk-banner--warn', role: 'status' }, unavailable),
         stateLines.length === 0 ? null : h('div', { className: 'wbk-section' },
           h('span', { key: 'title', className: 'wbk-section-title' }, t('settingsStateTitle')),
           h('div', { key: 'lines', className: 'wbk-rows' }, stateLines)),
-        mode === 'gateway' ? h('span', { key: 'gateway-owned', className: 'wbk-hint' }, t('gatewayOwnedNote')) : null,
-        // Every region, signed in or not: a further sign-in only adds/updates one
-        // account, so the control must stay reachable for a signed-in region.
-        accountsVisible && key !== undefined && regions.length > 0
+        key !== undefined && regions.length > 0
           ? h(LoginBlock, {
               key: 'login', t: t, controlKey: key,
               regions: regions, signedInRegions: signedInRegions,
               onChanged: reloadAll
             })
           : null,
-        accountsVisible
-          ? h(AccountsBlock, {
-              key: 'accounts', t: t, regions: kitRegions, providerKey: key,
-              providerRegions: regions, onStatusRefresh: replaceProvider, onChanged: reloadAll
-            })
-          : null,
-        accountsVisible ? h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }) : null,
-        accountsVisible ? h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }) : null,
+        h(AccountsBlock, {
+          key: 'accounts', t: t, regions: kitRegions, providerKey: key,
+          providerRegions: regions, onStatusRefresh: replaceProvider, onChanged: reloadAll
+        }),
+        h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }),
+        h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }),
         h('div', { className: 'wbk-section' },
           h('div', { key: 'title-row', className: 'wbk-head' },
             h('span', { key: 'title', className: 'wbk-section-title' }, t('modelsTitle')),
@@ -2366,179 +1961,81 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Version compatibility: does the installed provider accept this Harness?
-     *
-     * A bundle whose `engines.dsh` excludes the running DSH is installed and
-     * enabled but contributes **no rows**, so the provider's own routes answer
-     * 404 and nothing else in the UI explains it. This block therefore renders in
-     * every provider branch — loading, absent, normal — and offers the two
-     * repairs the Host can perform: widen the declaration (then recompose the
-     * bundle layer) and restore the manifest backup that widening left behind.
-     *
-     * `provider.manifest` is authoritative; `provider.compat` is the older field
-     * the Host still sends, read only when the manifest report is missing.
-     */
-    function CompatBlock(props) {
-      const t = props.t;
-      const manifest = asRecord(props.manifest) ? props.manifest : null;
-      const legacy = asRecord(props.compat) ? props.compat : null;
-      const row = asRecord(props.row) ? props.row : null;
-      const key = props.kitKey;
-      const changed = props.onChanged;
-      const [busy, setBusy] = React.useState(null);
-      const [note, setNote] = React.useState(null);
-      const [failure, setFailure] = React.useState(null);
-      const alive = useAlive();
-
-      const pick = function pick(field) {
-        if (manifest !== null && typeof manifest[field] === 'string' && manifest[field] !== '') return manifest[field];
-        if (legacy !== null && typeof legacy[field] === 'string' && legacy[field] !== '') return legacy[field];
-        return null;
-      };
-      const runtime = pick('runtime');
-      const engines = pick('engines');
-      const version = typeof props.version === 'string' && props.version !== '' ? props.version : pick('version');
-      const verdict = manifest !== null ? manifest.satisfied : legacy !== null ? legacy.satisfied : null;
-      const satisfied = verdict === true ? true : verdict === false ? false : null;
-      const backups = manifest !== null && typeof manifest.backups === 'number' ? manifest.backups : 0;
-      const pill = satisfied === true
-        ? { label: t('compatOk'), tone: 'ok' }
-        : satisfied === false
-          ? { label: t('compatBlocked'), tone: 'err' }
-          : { label: t('compatUnknown'), tone: 'muted' };
-
-      const relax = function relax() {
-        if (key === undefined || busy !== null) return;
-        setBusy('compat');
-        setNote(null);
-        setFailure(null);
-        postKit(key, { action: 'compat' }).then(function finished(result) {
-          if (!alive.current) return;
-          setBusy(null);
-          if (!result.ok) {
-            setFailure(failureText(t, result, 'compatRelaxFailed'));
-            changed();
-            return;
-          }
-          const relaxed = result.payload !== undefined && asRecord(result.payload.relaxed) ? result.payload.relaxed : null;
-          const range = relaxed !== null && typeof relaxed.engines === 'string' && relaxed.engines !== '' ? relaxed.engines : engines;
-          setNote(relaxed !== null && relaxed.changed === true
-            ? tf(t, 'compatRelaxed', { engines: shownText(range) })
-            : t('compatAlreadyOk'));
-          // The reply carries the resulting document too, but re-reading keeps one
-          // code path with every other action, and the extra GET is loopback.
-          changed();
-        });
-      };
-
-      const restore = function restore() {
-        if (key === undefined || busy !== null) return;
-        if (!window.confirm(t('compatRestoreConfirm'))) return;
-        setBusy('restore');
-        setNote(null);
-        setFailure(null);
-        postKit(key, { action: 'restoreManifest' }).then(function finished(result) {
-          if (!alive.current) return;
-          setBusy(null);
-          if (!result.ok) {
-            setFailure(failureText(t, result, 'compatRestoreFailed'));
-            changed();
-            return;
-          }
-          const restored = result.payload !== undefined && typeof result.payload.restored === 'string' ? result.payload.restored : '';
-          setNote(tf(t, 'compatRestored', { file: restored.split('/').pop() || restored }));
-          changed();
-        });
-      };
-
-      const body = [
-        h('div', { key: 'head', className: 'wbk-head' },
-          h('span', { className: 'wbk-section-title' }, t('compatTitle')),
-          h('span', { className: 'wbk-pill wbk-pill--' + pill.tone }, pill.label)),
-        h('span', { key: 'facts', className: 'wbk-facts' },
-          tf(t, 'compatFacts', { runtime: shownText(runtime), version: shownText(version), engines: shownText(engines) }))
-      ];
-      if (satisfied === false) {
-        body.push(h('div', { key: 'blocked', style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
-          h('p', { className: 'wbk-banner wbk-banner--err', role: 'status' },
-            tf(t, 'compatMismatch', { runtime: shownText(runtime), version: shownText(version), engines: shownText(engines) })),
-          h('span', { className: 'wbk-hint' }, t('compatExemptHint'))));
-      }
-      if (row !== null) {
-        const missingRow = row.present === false;
-        const phaseShown = typeof row.phase === 'string' && row.phase !== '' && row.phase !== 'active';
-        const diagnosticShown = typeof row.diagnostic === 'string' && row.diagnostic !== '';
-        if (missingRow) body.push(h('span', { key: 'row-missing', className: 'wbk-facts' }, t('rowMissing')));
-        if (phaseShown) body.push(h('span', { key: 'row-phase', className: 'wbk-facts' }, tf(t, 'rowPhase', { phase: row.phase })));
-        if (diagnosticShown) {
-          body.push(h('span', { key: 'row-diagnostic', style: styles.diagnostic },
-            tf(t, 'rowDiagnostic', { detail: row.diagnostic })));
-        }
-        // The hint explains a line above it, so it only appears when there is
-        // something to explain (an unknown row with no phase says nothing).
-        if (missingRow || phaseShown || diagnosticShown) {
-          body.push(h('span', { key: 'row-hint', className: 'wbk-hint' }, t('rowHint')));
-        }
-      }
-      const actions = [];
-      // Vendor mode has no installed package to widen: the provider that ships in
-      // this bundle accepts the Harness by construction.
-      if (props.mode !== 'vendor') {
-        actions.push(h('button', {
-          key: 'relax', type: 'button', className: 'wbk-btn wbk-btn--primary',
-          disabled: key === undefined || busy !== null, onClick: relax
-        }, busy === 'compat' ? t('compatRelaxBusy') : t('compatRelax')));
-      }
-      if (backups > 0) {
-        actions.push(h('button', {
-          key: 'restore', type: 'button', className: 'wbk-btn',
-          disabled: key === undefined || busy !== null, onClick: restore
-        }, busy === 'restore' ? t('compatRestoreBusy') : t('compatRestore')));
-        actions.push(h('span', { key: 'backups', className: 'wbk-facts' }, tf(t, 'compatBackups', { count: backups })));
-      }
-      if (actions.length > 0) body.push(h('div', { key: 'actions', className: 'wbk-actions' }, actions));
-      if (props.relaxEngines === false) {
-        body.push(h('span', { key: 'manual', style: styles.warn }, t('compatManualHint')));
-      }
-      if (note !== null) body.push(h('p', { key: 'note', className: 'wbk-banner wbk-banner--ok', role: 'status' }, note));
-      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
-      return h('div', { key: 'compat', className: 'wbk-subblock', 'data-workbuddy-kit-compat': true }, body);
-    }
-
-    /**
-     * Provider state: overall sign-in, per-region account count and model scope.
-     * Reads the provider's own status document, which may simply be absent.
+     * Runtime state: bundled provider lifecycle, manual reload, and per-region summary.
      */
     function ProviderSection(props) {
       const t = props.t;
       const status = props.status;
       const provider = props.provider;
+      const bundled = asRecord(props.bundled) ? props.bundled : {};
+      const reloadInfo = props.reload;
+      const key = props.kitKey;
+      const changed = props.onChanged;
+      const [reloading, setReloading] = React.useState(false);
+      const [reloadMsg, setReloadMsg] = React.useState(null);
+      const alive = useAlive();
+
+      const triggerReload = function triggerReload() {
+        if (key === undefined || reloading) return;
+        setReloading(true);
+        setReloadMsg(null);
+        postKit(key, { action: 'reload' }).then(function finished(result) {
+          if (!alive.current) return;
+          setReloading(false);
+          if (!result.ok) {
+            setReloadMsg({ ok: false, text: failureText(t, result, 'providerReloadFailed') });
+            return;
+          }
+          setReloadMsg({ ok: true, text: t('providerReloadOk') });
+          changed();
+        });
+      };
+
+      const mountState = typeof bundled.state === 'string' ? bundled.state : 'idle';
       const title = h('div', { className: 'wbk-head' },
         h('span', { className: 'wbk-section-title' }, t('providerTitle')),
+        h('span', { className: 'wbk-pill wbk-pill--' + vendorStateTone(mountState) }, vendorStateLabel(t, mountState)),
         provider === null ? null
           : h('span', { className: provider.status === 'signed-in' ? 'wbk-pill wbk-pill--ok' : 'wbk-pill wbk-pill--muted' },
               h('span', { className: provider.status === 'signed-in' ? 'wbk-dot wbk-dot--on' : 'wbk-dot wbk-dot--off', 'aria-hidden': true }),
-              provider.status === 'signed-in' ? t('signedIn') : t('signedOut')));
+              provider.status === 'signed-in' ? t('signedIn') : t('signedOut')),
+        h('span', { className: 'wbk-head-spacer' },
+          h('button', {
+            type: 'button', className: 'wbk-btn wbk-btn--sm',
+            disabled: key === undefined || reloading,
+            onClick: triggerReload
+          }, reloading ? t('providerReloadBusy') : t('providerReload'))));
 
-      // The compatibility block is part of every branch below: a blocked bundle
-      // is exactly the case where the provider status is absent, so gating it on
-      // a successful provider read would hide the one explanation that matters.
-      const compatBlock = h(CompatBlock, {
-        key: 'compat', t: t, mode: props.mode,
-        manifest: props.manifest, compat: props.compat, row: props.row,
-        version: props.version, relaxEngines: props.relaxEngines, kitKey: props.kitKey,
-        onChanged: props.onChanged
-      });
+      const meta = [];
+      if (typeof bundled.at === 'string' && bundled.at !== '') {
+        meta.push(h('span', { key: 'started', className: 'wbk-facts' }, tf(t, 'vendorAt', { at: bundled.at })));
+      }
+      if (typeof bundled.note === 'string' && bundled.note !== '') {
+        meta.push(h('p', { key: 'note', className: 'wbk-banner wbk-banner--warn', role: 'status' }, bundled.note));
+      }
+      if (typeof bundled.error === 'string' && bundled.error !== '') {
+        meta.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, bundled.error));
+      }
+      const reloadLine = reloadText(t, reloadInfo);
+      if (reloadLine !== null) {
+        meta.push(h('span', { key: 'last-reload', className: 'wbk-hint' }, t('reloadTitle') + '：' + reloadLine));
+      }
+      if (reloadMsg !== null) {
+        meta.push(h('p', {
+          key: 'reload-msg', role: 'status',
+          className: reloadMsg.ok ? 'wbk-banner wbk-banner--ok' : 'wbk-banner wbk-banner--err'
+        }, reloadMsg.text));
+      }
 
       if (status.phase === 'loading') {
-        return h('div', { key: 'provider', className: 'wbk-section' }, title, compatBlock,
+        return h('div', { key: 'provider', className: 'wbk-section' }, title, meta,
           h('span', { className: 'wbk-hint' }, t('providerLoading')));
       }
       if (provider === null) {
         const detail = status.code > 0
           ? tf(t, 'failed', { status: status.code })
           : status.message !== '' ? tf(t, 'network', { message: status.message }) : '';
-        return h('div', { key: 'provider', className: 'wbk-section' }, title, compatBlock,
+        return h('div', { key: 'provider', className: 'wbk-section' }, title, meta,
           h('p', { className: 'wbk-banner wbk-banner--warn', role: 'status' }, t('providerUnavailable')),
           detail === '' ? null : h('span', { style: styles.problems }, detail));
       }
@@ -2562,7 +2059,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'wbk-facts' }, facts.join(' · '))));
       });
       return h('div', { key: 'provider', className: 'wbk-section', 'data-workbuddy-kit-provider': true },
-        title, compatBlock, regions.length === 0 ? null : h('div', { className: 'wbk-rows' }, rows));
+        title, meta, regions.length === 0 ? null : h('div', { className: 'wbk-rows' }, rows));
     }
 
     /**
@@ -2959,7 +2456,7 @@ window.__ModuleLoader__.load({
       }
       if (controlKey === undefined) body.push(h('span', { key: 'manual', style: styles.warn }, t('accountManual')));
       regionErrors.forEach(function push(node) { body.push(node); });
-      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, tf(t, 'patchFailed', { message: failure })));
+      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, tf(t, 'actionFailed', { message: failure })));
       if (creditsError !== null) {
         body.push(h('p', { key: 'credits-error', className: 'wbk-banner wbk-banner--err', role: 'status' }, tf(t, 'creditsRefreshFailed', { message: creditsError })));
       }
@@ -3192,110 +2689,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Compatibility patches: one row per transform, the three engine actions, and
-     * the outcome of the last reload.
-     */
-    function PatchesBlock(props) {
-      const t = props.t;
-      const data = props.data;
-      const key = props.kitKey;
-      const changed = props.onChanged;
-      const [busy, setBusy] = React.useState(null);
-      const [failure, setFailure] = React.useState(null);
-      const [warning, setWarning] = React.useState(null);
-      const [note, setNote] = React.useState(null);
-      const alive = useAlive();
-      const lang = activeLang();
-      const provider = asRecord(data.provider) ? data.provider : {};
-      const transforms = Array.isArray(provider.transforms) ? provider.transforms : [];
-
-      const run = function run(action) {
-        if (key === undefined || busy !== null) return;
-        if (action === 'restore' && !window.confirm(t('patchRestoreConfirm'))) return;
-        setBusy(action);
-        setFailure(null);
-        setWarning(null);
-        setNote(null);
-        postKit(key, { action: action }).then(function finished(result) {
-          if (!alive.current) return;
-          setBusy(null);
-          if (!result.ok) {
-            setFailure(failureText(t, result, 'patchFailed'));
-            changed();
-            return;
-          }
-          const payload = result.payload;
-          if (action === 'patch') {
-            const applied = payload !== undefined && Array.isArray(payload.applied) ? payload.applied : [];
-            const report = payload !== undefined && asRecord(payload.report) ? payload.report : {};
-            const reportTransforms = Array.isArray(report.transforms) ? report.transforms : transforms;
-            const names = applied.map(function name(id) {
-              const entry = reportTransforms.filter(function find(candidate) {
-                return asRecord(candidate) && candidate.id === id;
-              })[0];
-              return entry === undefined ? String(id) : localized(entry.title, lang) || String(id);
-            });
-            if (applied.length === 0) setNote(t('patchNothing'));
-            else setNote(tf(t, 'patchAppliedDone', { ids: names.join('、') }));
-            const skipped = payload !== undefined && Array.isArray(payload.skipped) ? payload.skipped : [];
-            const labels = skipped.map(function each(entry) {
-              return asRecord(entry) ? anchorText(t, entry.problems) : '';
-            }).filter(function nonEmpty(value) { return value !== ''; });
-            if (labels.length > 0) setWarning(tf(t, 'patchUnsupportedHint', { anchors: labels.join('；') }));
-          } else if (action === 'restore') {
-            const restored = payload !== undefined && typeof payload.restored === 'string' ? payload.restored : '';
-            setNote(tf(t, 'patchRestored', { file: restored.split('/').pop() || restored }));
-          }
-          changed();
-        });
-      };
-
-      const rows = transforms.map(function each(transform, index) {
-        if (!asRecord(transform)) return null;
-        const id = typeof transform.id === 'string' ? transform.id : 'transform-' + String(index);
-        const state = typeof transform.state === 'string' ? transform.state : 'missing';
-        const problems = anchorText(t, transform.problems);
-        return h('div', { key: 'transform-' + id, className: 'wbk-stacked-row' },
-          h('div', { className: 'wbk-row-head' },
-            h('span', { className: 'wbk-row-title' },
-              h('span', null, localized(transform.title, lang) || id),
-              h('span', { className: 'wbk-pill wbk-pill--' + stateTone(state) }, stateLabel(t, state))),
-            null),
-          h('span', { className: 'wbk-facts' }, localized(transform.effect, lang)),
-          state === 'unsupported' && problems !== ''
-            ? h('span', { style: styles.problems }, tf(t, 'patchUnsupportedHint', { anchors: problems })) : null);
-      });
-
-      const body = [
-        h('span', { key: 'title', className: 'wbk-section-title' }, t('patchTitle')),
-        h('span', { key: 'hint', className: 'wbk-hint' }, t('patchHint'))
-      ];
-      if (provider.found === false) {
-        body.push(h('p', { key: 'no-provider', className: 'wbk-banner wbk-banner--err', role: 'status' }, t('patchNoProvider')));
-      } else {
-        body.push(h('div', { key: 'rows', className: 'wbk-rows' }, rows));
-        body.push(h('div', { key: 'actions', className: 'wbk-actions' },
-          h('button', { type: 'button', className: 'wbk-btn wbk-btn--primary', disabled: key === undefined || busy !== null, onClick: function onClick() { run('patch'); } },
-            busy === 'patch' ? t('patchBusy') : t('patchApply')),
-          h('button', { type: 'button', className: 'wbk-btn', disabled: key === undefined || busy !== null, onClick: function onClick() { run('restore'); } },
-            busy === 'restore' ? t('patchBusy') : t('patchRestore')),
-          h('button', { type: 'button', className: 'wbk-btn', disabled: key === undefined || busy !== null, onClick: function onClick() { run('reload'); } },
-            busy === 'reload' ? t('patchBusy') : t('patchReload'))));
-        body.push(h('span', { key: 'backups', className: 'wbk-facts' },
-          tf(t, 'patchBackups', { count: typeof provider.backups === 'number' ? provider.backups : 0 })));
-      }
-      const reloadLine = reloadText(t, data.reload);
-      body.push(h('div', { key: 'reload', className: 'wbk-note' },
-        h('span', { style: styles.noteTitle }, t('reloadTitle')),
-        h('span', { style: styles.noteBody }, reloadLine === null ? t('reloadNever') : reloadLine)));
-      if (note !== null) body.push(h('p', { key: 'note', className: 'wbk-banner wbk-banner--ok', role: 'status' }, note));
-      if (warning !== null) body.push(h('p', { key: 'warning', className: 'wbk-banner wbk-banner--warn', role: 'status' }, warning));
-      if (failure !== null) body.push(h('p', { key: 'error', className: 'wbk-banner wbk-banner--err', role: 'status' }, failure));
-      return h('div', { key: 'patches', className: 'wbk-section', 'data-workbuddy-kit-patches': true }, body);
-    }
-
-    /**
-     * Context-window headroom: a three-way control over the provider's own
+     * Context-window headroom: a three-way control over the bundled provider's
      * `setContextWindowHeadroom` action.
      */
     function HeadroomBlock(props) {
@@ -3369,26 +2763,12 @@ window.__ModuleLoader__.load({
 
       if (props.view === 'summary') return h(SummaryLine, { t: t, state: kitState });
 
-      // The documents are read from the value, not from the phase: a reload keeps
-      // the previous document in state so the sections can stay mounted while the
-      // next one is in flight (see the branch below).
       const data = asRecord(kitState.data) ? kitState.data : null;
       const providerData = asRecord(providerState.data) ? providerState.data : null;
       const kitInfo = data !== null && asRecord(data.kit) ? data.kit : {};
-      const providerInfo = data !== null && asRecord(data.provider) ? data.provider : {};
+      const bundledInfo = data !== null && asRecord(data.provider) ? data.provider : {};
       const kitVersion = typeof kitInfo.version === 'string' ? kitInfo.version : '?';
-      const providerVersion = typeof providerInfo.version === 'string' ? providerInfo.version : null;
-      // Which provider path is live decides which blocks below make sense at all.
-      const mode = typeof kitInfo.mode === 'string' && (kitInfo.mode === 'vendor' || kitInfo.mode === 'gateway') ? kitInfo.mode : 'companion';
-      const vendorInfo = data !== null && asRecord(data.vendor) ? data.vendor : {};
-      const gatewayInfo = data !== null && asRecord(data.gateway) ? data.gateway : {};
-      // The compatibility layer: `manifest` reports what `engines.dsh` says and
-      // what the loader did with it; `compat` is the older verdict and stays as a
-      // fallback; `row` is the loader's live phase (only `active` serves).
-      const manifest = data !== null && asRecord(providerInfo.manifest) ? providerInfo.manifest : null;
-      const legacyCompat = data !== null && asRecord(providerInfo.compat) ? providerInfo.compat : null;
-      const providerRow = data !== null && asRecord(providerInfo.row) ? providerInfo.row : null;
-      const relaxEngines = data !== null && asRecord(data.config) ? data.config.relaxEngines : undefined;
+      const providerVersion = typeof bundledInfo.version === 'string' ? bundledInfo.version : null;
       const kitKey = data !== null && typeof data.key === 'string' ? data.key : undefined;
       const providerKey = providerData !== null && typeof providerData.controlKey === 'string' ? providerData.controlKey : undefined;
       const regions = data !== null && Array.isArray(data.accounts) ? data.accounts : [];
@@ -3396,18 +2776,8 @@ window.__ModuleLoader__.load({
       const signedRegions = providerRegions.filter(function signedRegion(region) {
         return asRecord(region) && region.signedIn === true;
       });
-      const headroom = data !== null ? transformOf(data, HEADROOM_TRANSFORM) : undefined;
-      // In vendor mode there is no installed package to inspect; the fixes live
-      // inside the bundled provider and its VENDOR.json lists them, so that list
-      // is what says whether the headroom control has a target.
-      const vendorPatches = Array.isArray(vendorInfo.patches)
-        ? vendorInfo.patches.filter(function keepPatch(entry) { return typeof entry === 'string'; })
-        : [];
-      const headroomApplied = mode === 'vendor'
-        ? vendorPatches.indexOf(HEADROOM_TRANSFORM) !== -1
-        : headroom !== undefined && headroom.state === 'applied';
-      const headroomTier = providerData !== null && typeof providerData.contextWindowHeadroom === 'string'
-        ? providerData.contextWindowHeadroom : '0';
+      const headroomApplied = providerData !== null && typeof providerData.contextWindowHeadroom === 'string';
+      const headroomTier = headroomApplied ? providerData.contextWindowHeadroom : '0';
 
       const children = [
         h('div', { key: 'head', className: 'wbk-head' },
@@ -3415,17 +2785,14 @@ window.__ModuleLoader__.load({
           h('span', { key: 'subtitle', className: 'wbk-subtitle' }, t('subtitle')),
           h('span', { key: 'versions', className: 'wbk-inline wbk-subtitle' },
             h('span', { className: 'wbk-pill' }, tf(t, 'kitVersion', { version: kitVersion })),
-            h('span', { className: 'wbk-pill wbk-pill--muted' }, providerVersion !== null ? tf(t, 'providerVersion', { version: providerVersion }) : t('providerMissing'))),
+            providerVersion !== null
+              ? h('span', { className: 'wbk-pill wbk-pill--muted' }, tf(t, 'providerVersion', { version: providerVersion }))
+              : null),
           h('span', { key: 'refresh', className: 'wbk-head-spacer' },
             h('button', { type: 'button', className: 'wbk-btn', disabled: kitState.phase === 'loading', onClick: reloadAll },
               t('refresh'))))
       ];
 
-      // A reload keeps the last document: blanking the card between a click and
-      // the next status would unmount every section, and the compatibility block
-      // reports its own action result locally — that result must survive the
-      // refresh it triggers. Only a first load (no document yet) shows the
-      // loading line, and only a real failure replaces the sections with retry.
       if (data === null && kitState.phase === 'loading') {
         children.push(h('div', { key: 'loading', className: 'wbk-facts' }, t('loading')));
       } else if (data === null && kitState.phase === 'error') {
@@ -3438,45 +2805,22 @@ window.__ModuleLoader__.load({
           h('p', { className: 'wbk-banner wbk-banner--err', role: 'status' }, t('summaryUnavailable')),
           h('button', { type: 'button', className: 'wbk-btn', onClick: reloadAll }, t('retry'))));
       } else {
-        // The access mode explains why later blocks are absent, so it comes first.
-        children.push(h(ModeBlock, {
-          key: 'mode', t: t, mode: mode, vendor: vendorInfo, gateway: gatewayInfo,
-          kitKey: kitKey, onChanged: reloadAll
-        }));
-        // `manifest` rides the kit status document, not the provider's, so the
-        // compatibility block still renders when the provider routes 404.
         children.push(h(ProviderSection, {
           key: 'provider', t: t, status: providerState, provider: providerData,
-          manifest: manifest, compat: legacyCompat, row: providerRow,
-          version: providerVersion, relaxEngines: relaxEngines, mode: mode,
-          kitKey: kitKey, onChanged: reloadAll
+          bundled: bundledInfo, reload: data.reload, kitKey: kitKey, onChanged: reloadAll
         }));
-        // Gateway mode owns accounts, token refresh, check-in and quota in
-        // buddy-switch: showing the account surface here would offer writes to
-        // the wrong store, and the sign-in flow would have no provider to talk to.
-        if (mode !== 'gateway') {
-          // Every region keeps a login control (a repeated sign-in only adds or
-          // updates one account); signed-in regions also carry 登出.
-          if (providerKey !== undefined && providerRegions.length > 0) {
-            children.push(h(LoginBlock, {
-              key: 'login', t: t, controlKey: providerKey,
-              regions: providerRegions, signedInRegions: signedRegions, onChanged: reloadAll
-            }));
-          }
-          // `providerRegions` joins the provider's balances onto the kit account
-          // rows; both documents are already loaded here.
-          children.push(h(AccountsBlock, {
-            key: 'accounts', t: t, regions: regions, providerKey: providerKey,
-            providerRegions: providerRegions, onStatusRefresh: replaceProvider, onChanged: reloadAll
+        if (providerKey !== undefined && providerRegions.length > 0) {
+          children.push(h(LoginBlock, {
+            key: 'login', t: t, controlKey: providerKey,
+            regions: providerRegions, signedInRegions: signedRegions, onChanged: reloadAll
           }));
-          children.push(h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }));
-          children.push(h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }));
         }
-        // Vendor mode has no package on disk to rewrite: the bundled provider
-        // already carries every fix, so a patch surface would only mislead.
-        if (mode !== 'vendor') {
-          children.push(h(PatchesBlock, { key: 'patches', t: t, data: data, kitKey: kitKey, onChanged: reloadAll }));
-        }
+        children.push(h(AccountsBlock, {
+          key: 'accounts', t: t, regions: regions, providerKey: providerKey,
+          providerRegions: providerRegions, onStatusRefresh: replaceProvider, onChanged: reloadAll
+        }));
+        children.push(h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }));
+        children.push(h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }));
         children.push(h(HeadroomBlock, {
           key: 'headroom', t: t, applied: headroomApplied, tier: headroomTier,
           providerKey: providerKey, onChanged: reloadProvider
@@ -3493,7 +2837,7 @@ window.__ModuleLoader__.load({
     /**
      * The cached menu snapshot. Deliberately holds no control key: the key lives
      * only in component state, so a cache hit cannot skip a per-click key read.
-     * @type {{at:number, tier:string, applied:boolean, providerOk:boolean, selectable:boolean}|null}
+     * @type {{at:number, tier:string, applied:boolean, providerOk:boolean}|null}
      */
     let menuCache = null;
 
@@ -3506,46 +2850,18 @@ window.__ModuleLoader__.load({
         });
     }
 
-    /** Read both status documents for the menu row; either half may be null. */
-    function readStatusPair(signal) {
-      return getJson(KIT_STATUS_PATH, signal).then(function (kit) {
-        return getJson(PROVIDER_STATUS_PATH, signal).then(
-          function withProvider(provider) { return { kit: kit, provider: provider }; },
-          function withoutProvider() { return { kit: kit, provider: null }; }
-        );
-      });
-    }
-
-    /** Reduce both documents to what the menu row needs. */
-    function menuSnapshot(pair) {
-      const kit = pair.kit;
-      const mode = kit !== null && asRecord(kit.kit) && typeof kit.kit.mode === 'string' ? kit.kit.mode : 'companion';
-      const headroom = transformOf(kit, HEADROOM_TRANSFORM);
-      // Vendor mode has no installed package to inspect: the bundled provider
-      // ships the fix and VENDOR.json is the list that proves it.
-      const vendorPatches = kit !== null && asRecord(kit.vendor) && Array.isArray(kit.vendor.patches) ? kit.vendor.patches : [];
-      const applied = mode === 'vendor'
-        ? vendorPatches.indexOf(HEADROOM_TRANSFORM) !== -1
-        : headroom !== undefined && headroom.state === 'applied';
-      const provider = pair.provider;
-      const tier = provider !== null && typeof provider.contextWindowHeadroom === 'string'
+    /** Reduce the provider status document to what the menu row needs. */
+    function menuSnapshot(provider) {
+      const ok = asRecord(provider);
+      const tier = ok && typeof provider.contextWindowHeadroom === 'string'
         && HEADROOM_TIERS.indexOf(provider.contextWindowHeadroom) !== -1
         ? provider.contextWindowHeadroom : '0';
-      // Gateway mode runs no provider here, so the control route this row posts to
-      // does not exist; keep the row visible but inert rather than failing a click.
-      return { at: Date.now(), tier: tier, applied: applied, providerOk: provider !== null, selectable: mode !== 'gateway' };
+      const applied = ok && typeof provider.contextWindowHeadroom === 'string';
+      return { at: Date.now(), tier: tier, applied: applied, providerOk: ok };
     }
 
     /**
      * Model-menu row: label plus a three-way headroom picker.
-     *
-     * Reading policy, chosen for the least traffic that still stays current: the
-     * row only mounts when the model menu opens, so it reads both status
-     * documents on mount and then caches the answer for MENU_CACHE_MS. Reopening
-     * the menu inside that window renders from the cache with zero requests;
-     * nothing polls while the menu is closed, and no composer keystroke can
-     * trigger a read. A click still fetches a fresh provider key on demand,
-     * because the control key is never cached outside component state.
      */
     function ModelMenuHeadroom(props) {
       const t = typeof props.t === 'function' ? props.t : boundCopy();
@@ -3563,13 +2879,13 @@ window.__ModuleLoader__.load({
           if (snap !== null) return undefined;
           let cancelled = false;
           const controller = new AbortController();
-          readStatusPair(controller.signal).then(
-            function ready(pair) {
+          getJson(PROVIDER_STATUS_PATH, controller.signal).then(
+            function ready(provider) {
               if (cancelled) return;
-              const next = menuSnapshot(pair);
+              const next = menuSnapshot(provider);
               menuCache = next;
               setSnap(next);
-              if (pair.provider !== null && typeof pair.provider.controlKey === 'string') setKey(pair.provider.controlKey);
+              if (asRecord(provider) && typeof provider.controlKey === 'string') setKey(provider.controlKey);
             },
             function broken(error) {
               if (cancelled || (error && error.name === 'AbortError')) return;
@@ -3585,14 +2901,14 @@ window.__ModuleLoader__.load({
       );
 
       const current = snap !== null && HEADROOM_TIERS.indexOf(snap.tier) !== -1 ? snap.tier : '0';
-      const disabled = props.locked === true || busy || snap === null || snap.applied !== true || snap.selectable === false;
+      const disabled = props.locked === true || busy || snap === null || snap.applied !== true;
 
       const choose = function choose(tier) {
         if (disabled || tier === current) return;
         setBusy(true);
         setFailure(null);
-        const ready = key !== undefined ? Promise.resolve(key) : readStatusPair().then(function picked(pair) {
-          return pair.provider !== null && typeof pair.provider.controlKey === 'string' ? pair.provider.controlKey : undefined;
+        const ready = key !== undefined ? Promise.resolve(key) : getJson(PROVIDER_STATUS_PATH).then(function picked(provider) {
+          return asRecord(provider) && typeof provider.controlKey === 'string' ? provider.controlKey : undefined;
         });
         ready
           .then(function change(controlKey) {
@@ -3609,7 +2925,7 @@ window.__ModuleLoader__.load({
               if (!alive.current) return;
               setBusy(false);
               setKey(controlKey);
-              const next = { at: Date.now(), tier: tier, applied: snap !== null && snap.applied === true, providerOk: true, selectable: true };
+              const next = { at: Date.now(), tier: tier, applied: true, providerOk: true };
               menuCache = next;
               setSnap(next);
               if (typeof props.dismiss === 'function') props.dismiss();

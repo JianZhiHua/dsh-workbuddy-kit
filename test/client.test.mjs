@@ -155,7 +155,7 @@ test('registers the bundle card and the model-menu row in the expected slots', (
   ])
   const card = registrations.find((entry) => entry.options.name === 'plugins.bundle.config')
   assert.ok(card)
-  assert.equal(card.options.key, 'dsh-workbuddy', 'the card must replace the provider page cell')
+  assert.equal(card.options.key, 'dsh-workbuddy-kit', 'the card must attach to this bundle’s own Plugins page')
   const menu = registrations.find((entry) => entry.options.name === 'conversation.input.model.options')
   assert.ok(menu)
   assert.equal(menu.options.id, 'workbuddy-kit-headroom')
