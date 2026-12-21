@@ -2,6 +2,15 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.4.2] - 2026-12-21
+
+en: The context-tier control now really works; the thinking control stops pretending to be one.
+
+### 修复
+
+- **上下文档位可点**（用户圈出「这两都点不了」）：内置 provider 新增 `contextTiers` 配置与 `setModelContextTier` 动作（auto / 200k / 500k / 960k / 1m）。实测把 `hy4std` 设为 200k 后 `contextWindow` 从 1,056,000 降到 200,000，`auto` 恢复。由于这是**向下**声明，界面在降到低于当前值时会先确认——已经超过新上限的会话会在下一次请求被判溢出。
+- **可关闭思考不再伪装成控件**：这个账号的 19 个国内模型全部声明 `onlyReasoning: true`（其中 16 个还 `canDisableThinking: false`），上游 1.0.24 的修复正是让 `onlyReasoning` 优先，因为发 `off` 会 400/11133、压缩直接挂。所以这一列改成文字状态（仅思考 / 不可关闭 / 可关闭但本插件不提供），不再画一个点不动的勾选框。
+
 ## [1.4.1] - 2026-12-21
 
 en: The model table's 测试/测速 buttons now send a real request instead of calling the effort-detection probe.
