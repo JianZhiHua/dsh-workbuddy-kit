@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.4.1] - 2026-12-21
+
+en: The model table's 测试/测速 buttons now send a real request instead of calling the effort-detection probe.
+
+### 修复
+
+- **模型行的「测试 / 测速」点了没用**（用户反馈「你只做了样式没做点击吗」）：原先接的是 provider 的 `probe` 动作，而它只用于探测**推理档位**，对声明了档位的模型直接回 `{"state":"unavailable","reason":"model does not need detection"}`（国内模型在补 region 之前还会回 `unknown model`）。
+- 内置 provider 新增 `testModel` 动作：用该区域的凭证发一次真实但极小的请求（`max_tokens: 1`），返回 `{state, ms, firstByteMs}` 或 `{state:"failed", status, reason}`；`probe` 同时支持 `region` 参数并路由到国内/国际各自的 probe service，status 也补了 `probeConsent`。
+- 界面：`测试` 显示 `正常 · {ms} ms` / `失败 · {reason}`，`测速` 显示 `首字 {firstByteMs} ms · 总 {ms} ms`；批量按钮逐个发真实请求、失败继续，只有"没有凭证"才中止并提示。每次点击都会消耗少量额度，批量前有确认。
+
 ## [1.4.0] - 2026-12-21
 
 en: Model table styled after dsh-connect-workbuddy — multipliers, promo badges, per-model image switch, probe and speed test.
