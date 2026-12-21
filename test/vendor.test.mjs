@@ -17,7 +17,7 @@ const packageDir = new URL('..', import.meta.url).pathname
 
 test('the vendored copy is present and self-describing', () => {
   const info = vendorInfo(packageDir)
-  assert.equal(info.version, '1.0.23')
+  assert.equal(info.version, '1.0.27')
   assert.equal(info.license, 'MIT')
   assert.match(info.source, /Faide-cyber\/dsh-workbuddy/)
   assert.deepEqual(info.patches.sort(), ['contextHeadroom', 'hostContract', 'outputCap'])
