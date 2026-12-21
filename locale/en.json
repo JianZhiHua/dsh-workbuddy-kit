@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WorkBuddy Kit",
-    "description": "Companion bundle for the dsh-workbuddy provider. On the dsh-workbuddy bundle page it imports accounts from a WorkBuddy / buddy-switch JSON export instead of one browser sign-in per account, lists each region's accounts with switch and delete, exports them back to the flat JSON the buddy-switch app reads, keeps two known provider bugs patched (upward context-window headroom, max_tokens clamped to the model ceiling), and offers a 0/5/10% headroom picker in the model menu. The patches rewrite dsh-workbuddy/lib/index.js in place and are re-applied automatically after an upgrade; every patched file is backed up first. dsh-workbuddy must be installed — this bundle adds nothing on its own."
+    "description": "Self-contained WorkBuddy (domestic and international) for DeepSeek Harness: the provider ships inside this package (upstream 1.0.27 host half, MIT, with the context-headroom and max_tokens clamps pre-applied), so no dsh-workbuddy install is needed. It adds a plugin-page card and a Settings section: per-region sign-in and sign-out, the account list (edition, expiry, balance, nearest expiring package), an expandable credits breakdown plus a composer credits pill, JSON import and export, a model table with multiplier badges, context windows and per-model switches, auto check-in, per-region connectivity tests and a 0/5/10% context headroom. A gateway mode can point DSH at buddy-switch's local gateway instead. No build step, no runtime dependencies."
   }
 }
