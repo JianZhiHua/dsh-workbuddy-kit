@@ -6,7 +6,7 @@
   "copyright": "Copyright (c) 2026 Faide-cyber",
   "vendoredAt": "2026-12-21",
   "hostEntry": "lib/index.js",
-  "provenance": "Copied from release tag v1.0.27 (2026-12-20, lib/index.js 119,476 bytes), then had this bundle's contextHeadroom and outputCap transforms applied in place; hostContract was already upstream since 1.0.25.",
+  "provenance": "Copied from release tag v1.0.27 (2026-12-20, lib/index.js 119,476 bytes), then had this bundle's contextHeadroom and outputCap transforms applied in place, plus a hand-applied modelSurface patch (status surface + per-model image toggle); hostContract was already upstream since 1.0.25.",
   "patches": [
     {
       "id": "contextHeadroom",
@@ -19,6 +19,10 @@
     {
       "id": "hostContract",
       "why": "The image-budget fields dsh-llm-pi-ai requires since 0.2.3 are present in 1.0.27 upstream, so this transform reports 'applied' and changes nothing."
+    },
+    {
+      "id": "modelSurface",
+      "why": "Exposes the per-model surface the settings table needs (maxTokens, supportsImages/imagesEnabled, reasoning efforts, canDisableThinking/onlyReasoning) and adds a persisted per-model image switch (imagesDisabled config + setModelImages control action) so a model that declares images can be silenced without disabling it."
     }
   ],
   "upstreamChangelog": {
@@ -31,8 +35,14 @@
       "WorkBuddy-only factory reset (accounts, settings, model switches, catalog)",
       "JSON account import from file or pasted content"
     ],
-    "1.0.25": ["image-budget profile fields", "encrypted desktop auth detection", "catalog snapshot + 24h refresh"],
-    "1.0.24": ["onlyReasoning precedence (fixed the off-effort 11133)"]
+    "1.0.25": [
+      "image-budget profile fields",
+      "encrypted desktop auth detection",
+      "catalog snapshot + 24h refresh"
+    ],
+    "1.0.24": [
+      "onlyReasoning precedence (fixed the off-effort 11133)"
+    ]
   },
   "notVendored": [
     "lib/client.js — the browser half. This bundle's own card and settings section provide the account, import, export, patch, headroom, credits and model surfaces.",
