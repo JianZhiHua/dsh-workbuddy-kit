@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.4.0] - 2026-12-21
+
+en: Model table styled after dsh-connect-workbuddy — multipliers, promo badges, per-model image switch, probe and speed test.
+
+### 新增
+
+- **模型表重做**（设置节，参照用户提供的 dsh-connect-workbuddy 截图）：每行两栏——第一行 勾选启用 · 名称 · **倍率徽标**（`x0.11` / 免费）· 活动徽标（上游 `badges`）· **图片开关** · 可关闭思考（只读，标明上游是否允许）· 上下文档位（只读展示，禁用档位有说明）· 测试 / 测速；第二行灰字 `最大上下文 1M · 最大输出 128K · 推理强度: low / high / max`。
+- **逐模型图片开关**：内置 provider 新增 `imagesDisabled` 配置与 `setModelImages` 控制动作——上游声明支持的模型可以单独关掉图片输入（`toPiModel` 的 `input` 会退回 `["text"]`），不影响其余模型。
+- **模型探测**：`测试` 发一次真实探测请求，`测速` 额外计时；表头提供 `从 WorkBuddy 刷新`、`一键测试启用模型`、`一键测试所有模型`、`一键测速启用模型`（批量前有确认，因为每个模型都要花额度）。
+- 状态文档的模型条目新增 `maxTokens` / `supportsImages` / `imagesEnabled` / `efforts` / `canDisableThinking` / `onlyReasoning`。
+
+### 说明
+
+- 上下文档位（200K/500K/1M）只做**只读展示**：向下声明窗口会触发 pi-ai 的静默溢出误判（本项目早前证伪过的方案），暂不提供改档。
+- 内置副本因此多了一处手打补丁 `modelSurface`，已记入 `VENDOR.json`。
+
 ## [1.3.0] - 2026-12-21
 
 en: Re-vendored upstream 1.0.27, fully dropped the dsh-workbuddy dependency, host-styled settings with model badges and a composer credits pill.
