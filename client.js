@@ -56,6 +56,13 @@ window.__ModuleLoader__.load({
      * eight keeps every body small and still finishes a large export quickly.
      */
     const IMPORT_BATCH = 8;
+    /** The downward context caps the provider's `setModelContextTier` accepts. */
+    const MODEL_CONTEXT_TIERS = [
+      { value: '200k', tokens: 200000 },
+      { value: '500k', tokens: 500000 },
+      { value: '960k', tokens: 960000 },
+      { value: '1m', tokens: 1000000 }
+    ];
     /** The headroom tiers the patch understands, as strings (the config values). */
     const HEADROOM_TIERS = ['0', '5', '10'];
     /** How often the composer credit pill re-reads the provider status. */
@@ -180,11 +187,18 @@ window.__ModuleLoader__.load({
       modelEfforts: '推理强度: {list}',
       modelImages: '图片',
       modelImagesUnsupported: '上游声明这个模型不支持图片。',
-      modelThinking: '可关闭思考',
       modelThinkingLocked: '上游声明不可关闭思考',
       modelOnlyReasoning: '仅思考',
-      modelContextFixed: '上下文由「上下文余量」统一决定；改档需要向下声明窗口，会触发静默溢出，暂不支持',
-      modelContextAria: '上下文 {window}（不可改）',
+      modelOnlyReasoningNote: '上游只跑思考模式',
+      modelThinkingLockedWord: '不可关闭',
+      modelThinkingOffered: '可关闭（本插件不提供）',
+      modelThinkingOfferedTitle: '上游修复的正是「发 off 会触发 11133」这个陷阱，所以这里不提供该开关。',
+      modelThinkingAvailable: '可关闭',
+      modelContextTierLabel: '上下文档位',
+      modelContextTierHint: '档位是向下封顶；自动表示跟随上游声明，并叠加「上下文余量」。',
+      modelContextAria: '上下文 {window}',
+      modelTierAuto: '自动',
+      modelTierConfirm: '把「{model}」的上下文封顶到 {window}：已经超过这个长度的会话会在下一次请求时被判为溢出。确定吗？',
       settingsScopeAria: '{region} 模型范围：{scope}',
       settingsFree: '免费',
       settingsAll: '全部',
@@ -440,11 +454,18 @@ window.__ModuleLoader__.load({
       modelEfforts: 'reasoning: {list}',
       modelImages: 'Images',
       modelImagesUnsupported: 'Upstream declares this model does not accept images.',
-      modelThinking: 'Can disable thinking',
       modelThinkingLocked: 'Upstream declares thinking cannot be disabled',
       modelOnlyReasoning: 'Reasoning only',
-      modelContextFixed: 'Context is decided by Context headroom; changing the tier would declare a smaller window and trigger silent overflow — not supported',
-      modelContextAria: 'Context {window} (fixed)',
+      modelOnlyReasoningNote: 'Upstream only runs reasoning mode',
+      modelThinkingLockedWord: 'Cannot disable',
+      modelThinkingOffered: 'Disable available (not offered here)',
+      modelThinkingOfferedTitle: 'Offering off is the 11133 trap upstream fixed, so this UI does not offer that switch.',
+      modelThinkingAvailable: 'Can disable',
+      modelContextTierLabel: 'Context tier',
+      modelContextTierHint: 'Tiers cap the window downward; auto follows the upstream declaration plus Context headroom.',
+      modelContextAria: 'Context {window}',
+      modelTierAuto: 'Auto',
+      modelTierConfirm: 'Cap “{model}” at {window}: a session already holding more tokens will be flagged as overflow on its next request. Continue?',
       settingsScopeAria: '{region} model scope: {scope}',
       settingsFree: 'Free',
       settingsAll: 'All',
@@ -1565,6 +1586,7 @@ window.__ModuleLoader__.load({
       const [bulkBusy, setBulkBusy] = React.useState(null);
       const [bulkNotice, setBulkNotice] = React.useState(null);
       const [refreshingModels, setRefreshingModels] = React.useState(false);
+      const [tierBusy, setTierBusy] = React.useState(null);
       const alive = useAlive();
       // The forced credits/catalog read is a direct GET, so it owns its controller.
       const catalogInFlight = React.useRef(null);
@@ -1832,24 +1854,63 @@ window.__ModuleLoader__.load({
         const declared = typeof model.contextWindowDeclared === 'number' && model.contextWindowDeclared > 0
           ? model.contextWindowDeclared
           : typeof model.contextWindow === 'number' && model.contextWindow > 0 ? model.contextWindow : null;
+        // The effective window, not the declaration: a tier cap and the headroom
+        // both show through `contextWindow`, so this is what the row really runs.
+        const effective = typeof model.contextWindow === 'number' && model.contextWindow > 0 ? model.contextWindow : declared;
         const maxOutput = typeof model.maxTokens === 'number' && model.maxTokens > 0 ? compactWindow(model.maxTokens) : '';
         const efforts = Array.isArray(model.efforts)
           ? model.efforts.filter(function keep(entry) { return typeof entry === 'string' && entry !== ''; })
           : [];
         const facts = [
-          declared === null ? null : tf(t, 'modelMaxContext', { window: compactWindow(declared) }),
+          effective === null ? null : tf(t, 'modelMaxContext', { window: compactWindow(effective) }),
           maxOutput === '' ? null : tf(t, 'modelMaxOutput', { tokens: maxOutput }),
           efforts.length === 0 ? null : tf(t, 'modelEfforts', { list: efforts.join(' / ') })
         ].filter(function keep(value) { return value !== null; });
         const result = testResults[modelId];
         const rowBusy = disabled || bulkBusy !== null;
 
-        // The frames around the real window are shown but never clickable: a lower
-        // declaration is what makes pi-ai's silent-overflow guard drop turns, so
-        // this surface does not offer it.
-        const frames = [200000, 500000, 1000000];
-        if (declared !== null && frames.indexOf(declared) === -1) frames.push(declared);
-        frames.sort(function compare(left, right) { return left - right; });
+        // Context tiers are downward caps: choosing one below the model's declared
+        // window can overflow a session that already holds more, so that case asks
+        // first. `auto` only returns to the declaration and never asks.
+        const currentTier = typeof model.contextTier === 'string' && model.contextTier !== '' ? model.contextTier : 'auto';
+        const chooseTier = function chooseTier(tier) {
+          if (disabled || tierBusy !== null || tier === currentTier) return;
+          const option = MODEL_CONTEXT_TIERS.filter(function same(entry) { return entry.value === tier; })[0];
+          if (option !== undefined && declared !== null && option.tokens < declared) {
+            if (!window.confirm(tf(t, 'modelTierConfirm', { model: name, window: compactWindow(option.tokens) }))) return;
+          }
+          setTierBusy(modelId);
+          postProvider(key, { action: 'setModelContextTier', model: modelId, tier: tier }).then(function applied(result) {
+            if (!alive.current) return;
+            setTierBusy(null);
+            if (!result.ok) {
+              setNote({ ok: false, text: failureText(t, result, 'settingsActionFailed') });
+              return;
+            }
+            // The tier rewrites the model's window, so the section re-reads status.
+            reloadProvider();
+          });
+        };
+
+        // Thinking is a declared capability, not something this account can toggle:
+        // the catalog answers onlyReasoning for every CN model, and offering `off`
+        // is exactly the 11133 trap upstream fixed. Render state, never a control.
+        const thinkingNode = (function thinkingState() {
+          const only = model.onlyReasoning === true;
+          const can = model.canDisableThinking === true;
+          if (only && can) {
+            return h('span', { key: 'thinking', style: styles.facts, title: t('modelThinkingOfferedTitle') }, t('modelThinkingOffered'));
+          }
+          if (only) {
+            return h('span', { key: 'thinking', style: styles.checkLine },
+              h('span', { style: [styles.pill, styles.badgeAccent] }, t('modelOnlyReasoning')),
+              h('span', { style: styles.facts }, t('modelOnlyReasoningNote')));
+          }
+          if (!can) {
+            return h('span', { key: 'thinking', style: styles.facts, title: t('modelThinkingLocked') }, t('modelThinkingLockedWord'));
+          }
+          return h('span', { key: 'thinking', style: styles.facts }, t('modelThinkingAvailable'));
+        })();
 
         return h('div', {
           key: 'model-' + id + '-' + modelId,
@@ -1888,34 +1949,33 @@ window.__ModuleLoader__.load({
                   }
                 }),
                 h('span', null, t('modelImages'))),
-              h('label', {
-                key: 'thinking',
-                style: styles.checkLine,
-                title: model.canDisableThinking === true ? undefined : t('modelThinkingLocked')
+              thinkingNode,
+              h('span', {
+                key: 'context', style: styles.menuSegments,
+                role: 'radiogroup',
+                title: t('modelContextTierHint'),
+                'aria-label': t('modelContextTierLabel')
               },
-                h('input', {
-                  type: 'checkbox',
-                  checked: model.canDisableThinking === true,
-                  readOnly: true,
-                  disabled: true,
-                  // Read-only, and the reason lives on the control the user hovers.
-                  title: model.canDisableThinking === true ? t('modelThinking') : t('modelThinkingLocked'),
-                  style: { ...styles.checkbox, ...styles.disabled }
-                }),
-                h('span', null, t('modelThinking'))),
-              model.onlyReasoning === true
-                ? h('span', { key: 'only-reasoning', style: [styles.pill, styles.badgeAccent] }, t('modelOnlyReasoning'))
-                : null,
-              h('span', { key: 'context', style: styles.menuSegments, title: t('modelContextFixed') },
-                frames.map(function eachFrame(value) {
-                  const active = declared !== null && value === declared;
+                MODEL_CONTEXT_TIERS.map(function eachTier(option) {
+                  const active = currentTier === option.value;
+                  const blocked = disabled || tierBusy !== null;
                   return h('button', {
-                    key: 'frame-' + value, type: 'button', disabled: true,
-                    'aria-pressed': active,
-                    'aria-label': tf(t, 'modelContextAria', { window: compactWindow(value) }),
-                    style: active ? styles.menuSegmentActive : { ...styles.menuSegment, ...styles.disabled }
-                  }, compactWindow(value));
-                })),
+                    key: 'tier-' + option.value, type: 'button', role: 'radio',
+                    'aria-checked': active,
+                    'aria-label': tf(t, 'modelContextAria', { window: compactWindow(option.tokens) }),
+                    disabled: blocked,
+                    style: blocked ? { ...styles.menuSegment, ...styles.disabled } : active ? styles.menuSegmentActive : styles.menuSegment,
+                    onClick: function onClick() { chooseTier(option.value); }
+                  }, compactWindow(option.tokens));
+                }),
+                h('button', {
+                  key: 'tier-auto', type: 'button', role: 'radio',
+                  'aria-checked': currentTier === 'auto',
+                  'aria-label': t('modelTierAuto'),
+                  disabled: disabled || tierBusy !== null,
+                  style: disabled || tierBusy !== null ? { ...styles.menuSegment, ...styles.disabled } : currentTier === 'auto' ? styles.menuSegmentActive : styles.menuSegment,
+                  onClick: function onClick() { chooseTier('auto'); }
+                }, t('modelTierAuto'))),
               h('button', {
                 key: 'test', type: 'button',
                 style: rowBusy ? { ...styles.action, ...styles.disabled } : styles.action,
