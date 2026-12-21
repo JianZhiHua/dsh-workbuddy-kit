@@ -22,7 +22,7 @@
     },
     {
       "id": "modelSurface",
-      "why": "Exposes the per-model surface the settings table needs (maxTokens, supportsImages/imagesEnabled, reasoning efforts, canDisableThinking/onlyReasoning) and adds a persisted per-model image switch (imagesDisabled config + setModelImages control action) so a model that declares images can be silenced without disabling it. Also routes probe by region and adds a real testModel action (one tiny chat request through the region credential, wall-clock and first-byte timing) because upstream probe only detects reasoning efforts."
+      "why": "Exposes the per-model surface the settings table needs (maxTokens, supportsImages/imagesEnabled, reasoning efforts, canDisableThinking/onlyReasoning) and adds a persisted per-model image switch (imagesDisabled config + setModelImages control action) so a model that declares images can be silenced without disabling it. Also routes probe by region and adds a real testModel action (one tiny chat request through the region credential, wall-clock and first-byte timing) because upstream probe only detects reasoning efforts. Also adds per-model context tiers (contextTiers config + setModelContextTier, applied after the headroom growth so the declared window can be capped downward at the user's request) and a thinking-off switch (thinkingOffDisabled + setModelThinkingOff, off only when upstream canDisableThinking allows it)."
     }
   ],
   "upstreamChangelog": {
