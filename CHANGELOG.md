@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.3.0] - 2026-12-21
+
+en: Re-vendored upstream 1.0.27, fully dropped the dsh-workbuddy dependency, host-styled settings with model badges and a composer credits pill.
+
+### 变更
+
+- **重新收编上游 v1.0.27**（2026-12-20 发布）：`vendor/workbuddy-1.0.27/` 替换 1.0.23；重新打 `contextHeadroom` + `outputCap`，`hostContract` 上游已含（1.0.25 起）。上游本版修了积分行按最近到期排序、补了 DSH 0.3.x 兼容元数据与 React 19 peer、卡片新增更新检查/恢复出厂/JSON 账号导入。
+- **完全脱离上游依赖**：vendor 为默认模式，`dsh-workbuddy` 包可停用或卸载；README 重写为「自足插件」口径。
+- **README 语言调整**：`README.md` 改为**中文默认**，英文移到 `README.en.md`（原 `README.zh.md` 删除），包清单同步。
+
+### 新增（UI，参照 dsh-connect-workbuddy 的观感）
+
+- **设置节按宿主视觉规范重排**：分组容器（`--dsw-alias-bg-layer-1`、10px 圆角）、统一行高与分隔线、控件高度/禁用态对齐宿主设置页。
+- **模型表加徽标**：每行显示名称 + **倍率徽标**（`x0.11` / 免费）+ 上下文（`1.1M / 1.0M`，后者为上游声明值）+ 开关；不可选模型置灰并标注。
+- **输入框积分胶囊**（`conversation.input.right`，id `workbuddy-kit-credits`）：显示当前区余额，5 分钟刷新，两个区都有账号时并列 `CN … · GL …`。
+
 ## [1.2.4] - 2026-12-15
 
 en: Sign-in is available per region even when signed in; signing out now states that it wipes every account of that region.
