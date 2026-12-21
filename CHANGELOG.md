@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。英文摘要见每条标题下的 `en` 行。
 
+## [1.2.4] - 2026-12-15
+
+en: Sign-in is available per region even when signed in; signing out now states that it wipes every account of that region.
+
+### 修复
+
+- **已登录区域没有登录按钮**（用户反馈「为啥国内版只有登出 没有登录了」）：卡片此前只给"未登录"的区域渲染登录，而这个过滤是从旧卡片继承来的。查 provider 源码可确认两个动作语义完全不同——登录完成走 `store.importCredential(auth)`，按 uid **新增或更新**该账号、不影响其他账号；而 `logout(region)` 会 `records=[]` 并删除该区的 primary 与 `.accounts.json`，即**清空该区全部账号**。结果就是「想加一个账号只能先登出，而登出会删光」。现在每个区域都显示登录，已登录区域同时显示「再登录一个账号 · {区域}」与「登出」，并加一句说明登录只新增/更新该账号。
+
+### 变更
+
+- **登出确认量化后果**：「登出「{区域}」会删除该区全部 {count} 个账号（含导入的），不是只登出一个」，没有账号数时退化为不带数字的文案；提示只想移除单个账号时用账号行的「删除」。
+
 ## [1.2.3] - 2026-12-15
 
 en: The current account's credits breakdown — grouped by package, expandable, with a forced refresh.
