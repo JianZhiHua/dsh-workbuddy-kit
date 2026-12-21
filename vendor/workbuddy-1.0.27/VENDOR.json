@@ -1,0 +1,42 @@
+{
+  "package": "dsh-workbuddy",
+  "version": "1.0.27",
+  "source": "https://github.com/Faide-cyber/dsh-workbuddy",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2026 Faide-cyber",
+  "vendoredAt": "2026-12-21",
+  "hostEntry": "lib/index.js",
+  "provenance": "Copied from release tag v1.0.27 (2026-12-20, lib/index.js 119,476 bytes), then had this bundle's contextHeadroom and outputCap transforms applied in place; hostContract was already upstream since 1.0.25.",
+  "patches": [
+    {
+      "id": "contextHeadroom",
+      "why": "Declares each model's context window 0/5/10% above the real one so compaction fires past true capacity instead of a turn that dies on an overflow the upstream would have handled."
+    },
+    {
+      "id": "outputCap",
+      "why": "Clamps max_tokens to the model's own ceiling; an over-cap value makes the upstream answer 11133, which pi-ai does not treat as overflow, so nothing retries."
+    },
+    {
+      "id": "hostContract",
+      "why": "The image-budget fields dsh-llm-pi-ai requires since 0.2.3 are present in 1.0.27 upstream, so this transform reports 'applied' and changes nothing."
+    }
+  ],
+  "upstreamChangelog": {
+    "1.0.27": [
+      "credit rows sort by soonest expiry, then remaining balance",
+      "DSH 0.3.0-rc.4 / 0.3.x compatibility metadata (engines.dsh)",
+      "React 18 and 19 peer compatibility",
+      "GitHub repository link + automatic release update checks in the card",
+      "confirmation before downloading and replacing the plugin",
+      "WorkBuddy-only factory reset (accounts, settings, model switches, catalog)",
+      "JSON account import from file or pasted content"
+    ],
+    "1.0.25": ["image-budget profile fields", "encrypted desktop auth detection", "catalog snapshot + 24h refresh"],
+    "1.0.24": ["onlyReasoning precedence (fixed the off-effort 11133)"]
+  },
+  "notVendored": [
+    "lib/client.js — the browser half. This bundle's own card and settings section provide the account, import, export, patch, headroom, credits and model surfaces.",
+    "lib/bin.js — the dsh-workbuddy CLI. Mounting the provider in-process covers the Harness side; the CLI is upstream-only."
+  ],
+  "updatePolicy": "Upstream is still shipping occasionally. When a newer release appears, diff its lib/index.js against this copy, re-apply contextHeadroom and outputCap (hostContract is upstream now), verify with WORKBUDDY_PRISTINE, and bump the directory name."
+}
