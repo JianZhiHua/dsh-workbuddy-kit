@@ -159,7 +159,31 @@ window.__ModuleLoader__.load({
       settingsUnavailable: '读不到 dsh-workbuddy 的状态，依赖它的控件暂时不可用（provider 被停用、还没加载，或运行在别的模式）。',
       settingsUnavailableVendor: '内置 provider 当前是 {state}，没有可控制的 provider。',
       settingsUnavailableGateway: '当前是 buddy-switch 网关模式：DSH 里没有 provider 可配置，账号和配额都在 buddy-switch 里。',
-      settingsModelsTitle: '模型范围与开关',
+      modelsTitle: '模型',
+      modelsEnabledCount: '已启用 {count} 个',
+      modelRefresh: '从 WorkBuddy 刷新',
+      modelRefreshBusy: '刷新中…',
+      modelTestEnabled: '一键测试启用模型',
+      modelTestAll: '一键测试所有模型',
+      modelSpeedEnabled: '一键测速启用模型',
+      modelBulkConfirm: '测试会向上游发送真实请求，可能消耗积分（每个模型一次）。确定继续吗？',
+      modelTest: '测试',
+      modelSpeed: '测速',
+      modelProbing: '测试中…',
+      modelProbeOk: '正常',
+      modelProbeFailed: '失败',
+      modelMs: '{ms} ms',
+      modelConsentNotice: '上游要求先授权探测：{message}',
+      modelMaxContext: '最大上下文 {window}',
+      modelMaxOutput: '最大输出 {tokens}',
+      modelEfforts: '推理强度: {list}',
+      modelImages: '图片',
+      modelImagesUnsupported: '上游声明这个模型不支持图片。',
+      modelThinking: '可关闭思考',
+      modelThinkingLocked: '上游声明不可关闭思考',
+      modelOnlyReasoning: '仅思考',
+      modelContextFixed: '上下文由「上下文余量」统一决定；改档需要向下声明窗口，会触发静默溢出，暂不支持',
+      modelContextAria: '上下文 {window}（不可改）',
       settingsScopeAria: '{region} 模型范围：{scope}',
       settingsFree: '免费',
       settingsAll: '全部',
@@ -394,7 +418,31 @@ window.__ModuleLoader__.load({
       settingsUnavailable: 'The dsh-workbuddy status is unreachable, so the controls that depend on it are disabled (the provider is disabled, not loaded yet, or running in another mode).',
       settingsUnavailableVendor: 'The bundled provider is {state}, so there is no provider to control.',
       settingsUnavailableGateway: 'This is buddy-switch gateway mode: no provider runs in DSH, and accounts and quota live in buddy-switch.',
-      settingsModelsTitle: 'Model scope and switches',
+      modelsTitle: 'Models',
+      modelsEnabledCount: '{count} enabled',
+      modelRefresh: 'Refresh from WorkBuddy',
+      modelRefreshBusy: 'Refreshing…',
+      modelTestEnabled: 'Test enabled models',
+      modelTestAll: 'Test all models',
+      modelSpeedEnabled: 'Speed-test enabled models',
+      modelBulkConfirm: 'Testing sends real upstream requests and may spend credits (one per model). Continue?',
+      modelTest: 'Test',
+      modelSpeed: 'Speed test',
+      modelProbing: 'Testing…',
+      modelProbeOk: 'OK',
+      modelProbeFailed: 'Failed',
+      modelMs: '{ms} ms',
+      modelConsentNotice: 'Upstream asks for probe consent first: {message}',
+      modelMaxContext: 'context {window}',
+      modelMaxOutput: 'output {tokens}',
+      modelEfforts: 'reasoning: {list}',
+      modelImages: 'Images',
+      modelImagesUnsupported: 'Upstream declares this model does not accept images.',
+      modelThinking: 'Can disable thinking',
+      modelThinkingLocked: 'Upstream declares thinking cannot be disabled',
+      modelOnlyReasoning: 'Reasoning only',
+      modelContextFixed: 'Context is decided by Context headroom; changing the tier would declare a smaller window and trigger silent overflow — not supported',
+      modelContextAria: 'Context {window} (fixed)',
       settingsScopeAria: '{region} model scope: {scope}',
       settingsFree: 'Free',
       settingsAll: 'All',
@@ -757,7 +805,18 @@ window.__ModuleLoader__.load({
       modelRowMuted: { opacity: '0.6' },
       modelMain: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: '1 1 auto' },
       modelNameLine: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' },
-      modelContext: { fontSize: '11px', lineHeight: '16px', color: 'var(--dsw-alias-label-tertiary)' },
+      modelContext: { fontSize: '12px', lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)' },
+      modelRight: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' },
+      checkLine: {
+        display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px',
+        color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap'
+      },
+      checkbox: {
+        width: '14px', height: '14px', margin: 0, cursor: 'pointer',
+        accentColor: 'var(--dsw-alias-brand-primary, #1f6feb)'
+      },
+      dotBrand: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-brand-primary, #1f6feb)' },
+      badgeAccent: { color: 'var(--dsw-alias-brand-primary, #1f6feb)' },
       creditPill: {
         display: 'inline-flex', alignItems: 'center', gap: '5px',
         border: '0.5px solid var(--dsw-alias-border-l2)', borderRadius: '999px',
@@ -1173,6 +1232,42 @@ window.__ModuleLoader__.load({
       return undefined;
     }
 
+    /**
+     * A token count for the model surface, the way the screenshot rounds it:
+     * 1000000 and 1048576 become `1M`, 960000 becomes `960K`, 128000 `128K`.
+     */
+    function compactWindow(value) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '';
+      if (value >= 1000000) {
+        const millions = Math.round((value / 1000000) * 10) / 10;
+        return (millions % 1 === 0 ? millions.toFixed(0) : millions.toFixed(1)) + 'M';
+      }
+      if (value >= 1000) return Math.round(value / 1000) + 'K';
+      return String(Math.round(value));
+    }
+
+    /**
+     * The sentence a probe answer carries, defensively read: the provider returns
+     * `{ state: 'ok' | 'unavailable', reason?, validation?, efforts? }`, and a
+     * refused probe (for example "consent required") puts its explanation in
+     * `reason`.
+     */
+    function probeMessage(payload, result) {
+      if (!asRecord(payload)) return result.detail !== '' ? result.detail : result.error;
+      const direct = firstText([payload.reason, payload.message, payload.error, payload.detail, payload.validation]);
+      if (direct !== undefined) return direct;
+      const efforts = Array.isArray(payload.efforts)
+        ? payload.efforts.filter(function keep(entry) { return typeof entry === 'string'; })
+        : [];
+      if (efforts.length > 0) return efforts.join(' / ');
+      if (payload.state === 'ok') return '';
+      try {
+        return JSON.stringify(payload).slice(0, 160);
+      } catch (error) {
+        return '';
+      }
+    }
+
     /** A context window as a short label: 1.1M, 250K, or the plain number. */
     function windowLabel(value) {
       if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '';
@@ -1484,7 +1579,23 @@ window.__ModuleLoader__.load({
       const replaceProvider = provider[2];
       const [busy, setBusy] = React.useState(null);
       const [note, setNote] = React.useState(null);
+      // Per-model probe answers, keyed by model id (probing is model-scoped, not
+      // region-scoped), plus the bulk run state and its consent notice.
+      const [probeResults, setProbeResults] = React.useState({});
+      const [bulkBusy, setBulkBusy] = React.useState(null);
+      const [bulkNotice, setBulkNotice] = React.useState(null);
+      const [refreshingModels, setRefreshingModels] = React.useState(false);
       const alive = useAlive();
+      // The forced credits/catalog read is a direct GET, so it owns its controller.
+      const catalogInFlight = React.useRef(null);
+      React.useEffect(function abortCatalogRefresh() {
+        return function cleanup() {
+          if (catalogInFlight.current !== null) {
+            catalogInFlight.current.abort();
+            catalogInFlight.current = null;
+          }
+        };
+      }, []);
       // One control request at a time (the buttons disable while busy), so a single
       // controller is enough to make that request abortable when the page closes.
       const inFlight = React.useRef(null);
@@ -1599,12 +1710,101 @@ window.__ModuleLoader__.load({
         }));
       };
 
+      const refreshStatus = function refreshStatus() {
+        if (refreshingModels) return;
+        setRefreshingModels(true);
+        const controller = new AbortController();
+        catalogInFlight.current = controller;
+        fetch(PROVIDER_STATUS_PATH + '?refresh=1', {
+          credentials: 'same-origin',
+          headers: { accept: 'application/json' },
+          signal: controller.signal
+        })
+          .then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + String(response.status));
+            return response.json();
+          })
+          .then(function (document) {
+            if (catalogInFlight.current === controller) catalogInFlight.current = null;
+            if (!alive.current) return;
+            setRefreshingModels(false);
+            // The forced read returns the same document the section renders from,
+            // so it replaces the status in place instead of triggering a second GET.
+            replaceProvider(document);
+          })
+          .catch(function (error) {
+            if (catalogInFlight.current === controller) catalogInFlight.current = null;
+            if (!alive.current || (error && error.name === 'AbortError')) return;
+            setRefreshingModels(false);
+            setNote({ ok: false, text: tf(t, 'settingsActionFailed', { message: String((error && error.message) || error) }) });
+          });
+      };
+
+      /**
+       * Probe one model. The provider answers `{state:'ok'|'unavailable', ...}`;
+       * consent refusals arrive as a state/reason pair, so the message is read
+       * defensively and reported once by the caller.
+       */
+      const probeOne = async function probeOne(modelId, kind) {
+        if (!available || key === undefined) return null;
+        setProbeResults(function mark(previous) {
+          const next = { ...previous };
+          next[modelId] = { tone: 'busy', text: t('modelProbing') };
+          return next;
+        });
+        const started = Date.now();
+        const result = await postProvider(key, { action: 'probe', model: modelId });
+        if (!alive.current) return null;
+        const elapsed = Date.now() - started;
+        const payload = result.payload;
+        const ok = result.ok === true && asRecord(payload) && payload.state === 'ok';
+        const message = probeMessage(payload, result);
+        const head = ok ? t('modelProbeOk') : t('modelProbeFailed');
+        const suffix = kind === 'speed' ? ' · ' + tf(t, 'modelMs', { ms: elapsed }) : '';
+        setProbeResults(function mark(previous) {
+          const next = { ...previous };
+          next[modelId] = { tone: ok ? 'ok' : 'bad', text: (message === '' ? head : head + ' · ' + message) + suffix };
+          return next;
+        });
+        return { ok: ok, consent: !ok && /consent|not authori[sz]ed|授权/i.test(message), message: message };
+      };
+
+      /**
+       * Bulk probe: sequential (the provider serialises probes anyway) with each
+       * row's answer landing as it goes. One confirmation covers the batch, and a
+       * consent refusal stops the run and is reported once.
+       */
+      const bulkProbe = async function bulkProbe(which, kind) {
+        if (!available || bulkBusy !== null) return;
+        const ids = [];
+        regions.forEach(function each(region) {
+          modelsOf(region).forEach(function eachModel(model) {
+            if (which === 'enabled' && model.enabled === false) return;
+            const id = String(model.id);
+            if (ids.indexOf(id) === -1) ids.push(id);
+          });
+        });
+        if (ids.length === 0) return;
+        if (!window.confirm(t('modelBulkConfirm'))) return;
+        setBulkBusy(kind);
+        setBulkNotice(null);
+        for (let index = 0; index < ids.length; index += 1) {
+          if (!alive.current) break;
+          const outcome = await probeOne(ids[index], kind);
+          if (outcome === null) break;
+          if (outcome.consent) {
+            if (alive.current) setBulkNotice(tf(t, 'modelConsentNotice', { message: outcome.message }));
+            break;
+          }
+        }
+        if (alive.current) setBulkBusy(null);
+      };
+
       const modelRow = function modelRow(region, id, model) {
         const modelId = String(model.id);
         const enabled = model.enabled !== false;
         const selectable = model.selectable !== false;
         const name = typeof model.name === 'string' && model.name !== '' ? model.name : modelId;
-        const rateValue = modelRateValue(model);
         const badges = [];
         if (isFreeModel(model)) {
           badges.push(h('span', { key: 'free', style: [styles.pill, styles.stateApplied] }, t('settingsFree')));
@@ -1613,32 +1813,120 @@ window.__ModuleLoader__.load({
         } else {
           badges.push(h('span', { key: 'rate', style: styles.pill }, t('modelRateUnknown')));
         }
+        const promo = Array.isArray(model.badges)
+          ? model.badges.filter(function keep(label) { return typeof label === 'string' && label !== ''; })
+          : [];
+        promo.forEach(function eachPromo(label) {
+          badges.push(h('span', { key: 'promo-' + label, style: [styles.pill, styles.badgeAccent] }, label));
+        });
         if (!selectable) {
           badges.push(h('span', { key: 'off', style: [styles.pill, styles.stateMissing] }, t('modelNotSelectable')));
         }
-        const contextLine = contextWindowLabel(model);
+
+        const declared = typeof model.contextWindowDeclared === 'number' && model.contextWindowDeclared > 0
+          ? model.contextWindowDeclared
+          : typeof model.contextWindow === 'number' && model.contextWindow > 0 ? model.contextWindow : null;
+        const maxOutput = typeof model.maxTokens === 'number' && model.maxTokens > 0 ? compactWindow(model.maxTokens) : '';
+        const efforts = Array.isArray(model.efforts)
+          ? model.efforts.filter(function keep(entry) { return typeof entry === 'string' && entry !== ''; })
+          : [];
+        const facts = [
+          declared === null ? null : tf(t, 'modelMaxContext', { window: compactWindow(declared) }),
+          maxOutput === '' ? null : tf(t, 'modelMaxOutput', { tokens: maxOutput }),
+          efforts.length === 0 ? null : tf(t, 'modelEfforts', { list: efforts.join(' / ') })
+        ].filter(function keep(value) { return value !== null; });
+        const result = probeResults[modelId];
+        const rowBusy = disabled || bulkBusy !== null;
+
+        // The frames around the real window are shown but never clickable: a lower
+        // declaration is what makes pi-ai's silent-overflow guard drop turns, so
+        // this surface does not offer it.
+        const frames = [200000, 500000, 1000000];
+        if (declared !== null && frames.indexOf(declared) === -1) frames.push(declared);
+        frames.sort(function compare(left, right) { return left - right; });
+
         return h('div', {
           key: 'model-' + id + '-' + modelId,
-          style: selectable ? styles.modelRow : { ...styles.modelRow, ...styles.modelRowMuted }
+          style: enabled && selectable ? styles.stackedRow : { ...styles.stackedRow, ...styles.modelRowMuted }
         },
-          h('div', { style: styles.modelMain },
-            h('div', { style: styles.modelNameLine },
+          h('div', { style: styles.rowHead },
+            h('span', { style: styles.modelNameLine },
+              h('input', {
+                key: 'enabled', type: 'checkbox',
+                checked: enabled,
+                disabled: disabled || !selectable,
+                title: tf(t, 'settingsModelAria', { model: name }),
+                'aria-label': tf(t, 'settingsModelAria', { model: name }),
+                style: disabled || !selectable ? { ...styles.checkbox, ...styles.disabled } : styles.checkbox,
+                onChange: function onChange() {
+                  run({ action: 'setModelEnabled', model: modelId, enabled: !enabled, region: id }, 'model:' + id + ':' + modelId);
+                }
+              }),
               h('span', { style: styles.rowTitle }, name),
-              badges),
-            contextLine === ''
-              ? null
-              : h('span', { style: styles.modelContext, title: contextLine }, contextLine),
-            selectable ? null : h('span', { style: styles.problems }, t('modelNotSelectableHint'))),
-          h('button', {
-            type: 'button', role: 'switch',
-            'aria-checked': enabled,
-            'aria-label': tf(t, 'settingsModelAria', { model: name }),
-            style: disabled ? { ...styles.action, ...styles.disabled } : styles.action,
-            disabled: disabled || !selectable,
-            onClick: function onClick() {
-              run({ action: 'setModelEnabled', model: modelId, enabled: !enabled, region: id }, 'model:' + id + ':' + modelId);
-            }
-          }, enabled ? t('on') : t('off')));
+              badges,
+              badges.length === 0 ? null : h('span', { key: 'dot', style: styles.dotBrand, 'aria-hidden': true })),
+            h('span', { style: styles.modelRight },
+              h('label', {
+                key: 'images',
+                style: styles.checkLine,
+                title: model.supportsImages === true ? undefined : t('modelImagesUnsupported')
+              },
+                h('input', {
+                  type: 'checkbox',
+                  checked: model.imagesEnabled === true,
+                  disabled: disabled || model.supportsImages !== true,
+                  title: model.supportsImages === true ? t('modelImages') : t('modelImagesUnsupported'),
+                  style: disabled || model.supportsImages !== true ? { ...styles.checkbox, ...styles.disabled } : styles.checkbox,
+                  onChange: function onChange() {
+                    run({ action: 'setModelImages', model: modelId, enabled: model.imagesEnabled !== true }, 'images:' + modelId);
+                  }
+                }),
+                h('span', null, t('modelImages'))),
+              h('label', {
+                key: 'thinking',
+                style: styles.checkLine,
+                title: model.canDisableThinking === true ? undefined : t('modelThinkingLocked')
+              },
+                h('input', {
+                  type: 'checkbox',
+                  checked: model.canDisableThinking === true,
+                  readOnly: true,
+                  disabled: true,
+                  // Read-only, and the reason lives on the control the user hovers.
+                  title: model.canDisableThinking === true ? t('modelThinking') : t('modelThinkingLocked'),
+                  style: { ...styles.checkbox, ...styles.disabled }
+                }),
+                h('span', null, t('modelThinking'))),
+              model.onlyReasoning === true
+                ? h('span', { key: 'only-reasoning', style: [styles.pill, styles.badgeAccent] }, t('modelOnlyReasoning'))
+                : null,
+              h('span', { key: 'context', style: styles.menuSegments, title: t('modelContextFixed') },
+                frames.map(function eachFrame(value) {
+                  const active = declared !== null && value === declared;
+                  return h('button', {
+                    key: 'frame-' + value, type: 'button', disabled: true,
+                    'aria-pressed': active,
+                    'aria-label': tf(t, 'modelContextAria', { window: compactWindow(value) }),
+                    style: active ? styles.menuSegmentActive : { ...styles.menuSegment, ...styles.disabled }
+                  }, compactWindow(value));
+                })),
+              h('button', {
+                key: 'test', type: 'button',
+                style: rowBusy ? { ...styles.action, ...styles.disabled } : styles.action,
+                disabled: rowBusy,
+                onClick: function onClick() { probeOne(modelId, 'test'); }
+              }, t('modelTest')),
+              h('button', {
+                key: 'speed', type: 'button',
+                style: rowBusy ? { ...styles.action, ...styles.disabled } : styles.action,
+                disabled: rowBusy,
+                onClick: function onClick() { probeOne(modelId, 'speed'); }
+              }, t('modelSpeed')))),
+          facts.length === 0 ? null : h('span', { style: styles.modelContext }, facts.join(' · ')),
+          selectable ? null : h('span', { style: styles.problems }, t('modelNotSelectableHint')),
+          result === undefined
+            ? null
+            : h('span', { style: result.tone === 'ok' ? styles.ok : result.tone === 'busy' ? styles.hint : styles.error }, result.text));
       };
 
       // Offered+enabled first, then disabled-but-offered, then models the current
@@ -1692,12 +1980,32 @@ window.__ModuleLoader__.load({
           }));
       });
 
+      // "已启用 {n} 个" counts distinct model ids, because the two regions share a
+      // catalog and the same model must not be counted twice.
+      const enabledModelCount = (function countEnabled() {
+        const seen = {};
+        let count = 0;
+        regions.forEach(function each(region) {
+          modelsOf(region).forEach(function eachModel(model) {
+            if (model.enabled === false) return;
+            const id = String(model.id);
+            if (seen[id] === true) return;
+            seen[id] = true;
+            count += 1;
+          });
+        });
+        return count;
+      })();
+
       const modelBlocks = regions.map(function each(region, index) {
         const id = regionIdOf(region, index);
         const models = orderedModels(region);
+        const enabledHere = models.filter(function on(model) { return model.enabled !== false; }).length;
         return h('div', { key: 'models-' + id, style: styles.stackedRow },
           h('div', { style: styles.rowHead },
-            h('span', { style: styles.rowTitle }, regionLabel(t, id)),
+            h('span', { style: styles.modelNameLine },
+              h('span', { style: styles.rowTitle }, regionLabel(t, id)),
+              h('span', { style: styles.facts }, tf(t, 'modelsEnabledCount', { count: enabledHere }))),
             scopeControl(region, id, scopeOf(region))),
           models.length === 0
             ? h('span', { style: styles.hint }, t('settingsNoModels'))
@@ -1749,7 +2057,30 @@ window.__ModuleLoader__.load({
         accountsVisible ? h(ImportBlock, { key: 'import', t: t, kitKey: kitKey, onChanged: reloadAll }) : null,
         accountsVisible ? h(ExportBlock, { key: 'export', t: t, kitKey: kitKey }) : null,
         h('div', { style: styles.section },
-          h('span', { key: 'title', style: styles.sectionTitle }, t('settingsModelsTitle')),
+          h('div', { key: 'title-row', style: styles.head },
+            h('span', { key: 'title', style: styles.sectionTitle }, t('modelsTitle')),
+            h('span', { key: 'count', style: styles.facts }, tf(t, 'modelsEnabledCount', { count: enabledModelCount })),
+            h('span', { key: 'actions', style: styles.headSpacer },
+              h('button', {
+                key: 'refresh', type: 'button', style: styles.action,
+                disabled: refreshingModels, onClick: refreshStatus
+              }, refreshingModels ? t('modelRefreshBusy') : t('modelRefresh')),
+              h('button', {
+                key: 'test-enabled', type: 'button', style: styles.action,
+                disabled: disabled || bulkBusy !== null,
+                onClick: function onClick() { bulkProbe('enabled', 'test'); }
+              }, bulkBusy === null ? t('modelTestEnabled') : t('modelProbing')),
+              h('button', {
+                key: 'test-all', type: 'button', style: styles.action,
+                disabled: disabled || bulkBusy !== null,
+                onClick: function onClick() { bulkProbe('all', 'test'); }
+              }, t('modelTestAll')),
+              h('button', {
+                key: 'speed-enabled', type: 'button', style: styles.action,
+                disabled: disabled || bulkBusy !== null,
+                onClick: function onClick() { bulkProbe('enabled', 'speed'); }
+              }, bulkBusy === 'speed' ? t('modelProbing') : t('modelSpeedEnabled')))),
+          bulkNotice === null ? null : h('p', { key: 'notice', style: styles.warn, role: 'status' }, bulkNotice),
           modelBlocks.length === 0
             ? h('span', { key: 'hint', style: styles.hint }, t('settingsModelsHint'))
             : h('div', { key: 'rows', style: styles.rows }, modelBlocks)),
