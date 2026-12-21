@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WorkBuddy 增强包",
-    "description": "dsh-workbuddy 的伴生插件。在 dsh-workbuddy 的插件页里，它用一份 WorkBuddy / buddy-switch 导出的 JSON 批量导入账号，不必每个账号点一次浏览器授权；按区域列出账号并可切换、删除；也能把账号导回 buddy-switch 能读的扁平 JSON。它还替上游守住两处已知缺陷（上下文窗口按百分比向上放宽、max_tokens 钳到模型上限），并在模型菜单里提供 0/5/10% 的余量选择。补丁会就地改写 dsh-workbuddy/lib/index.js，升级后自动重打，每次改写前都先备份。必须先安装 dsh-workbuddy，本插件不自带 provider。"
+    "description": "自足的 WorkBuddy（国内版/国际版）接入插件：provider 内置在本包里（上游 1.0.27 宿主半身，MIT，已预打上下文余量与 max_tokens 钳制），不再需要安装 dsh-workbuddy。提供插件页卡片与设置节「WorkBuddy 增强包」：按区登录/登出、账号列表（版型/到期/余额/最近到期包）、可展开的积分明细与输入框积分胶囊、JSON 批量导入与导出、模型表（倍率徽标 + 上下文 + 逐模型开关）、自动签到、按区连通检测、上下文余量 0/5/10%。另有 gateway 模式可把 DSH 指向 buddy-switch 的本地网关。零运行时依赖、无构建步骤。"
   }
 }
