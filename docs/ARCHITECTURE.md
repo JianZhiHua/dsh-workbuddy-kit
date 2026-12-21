@@ -20,7 +20,7 @@ lib/vendor.mjs      vendor mode: mount the provider bundled under vendor/
 lib/http.mjs        Host/Origin fence, control key, JSON body/response helpers
 lib/reload.mjs      recompose the provider's loader row
 client.js           the card and the model-menu row
-vendor/workbuddy-1.0.23/  upstream host half, MIT, three fixes pre-applied
+vendor/workbuddy-1.0.27/  upstream host half, MIT, three fixes pre-applied
 ```
 
 ## Three modes
@@ -30,7 +30,7 @@ vendor/workbuddy-1.0.23/  upstream host half, MIT, three fixes pre-applied
 | mode | mechanism | what this bundle owns |
 | --- | --- | --- |
 | `companion` | patches an installed `dsh-workbuddy` on disk and widens its `engines.dsh` | the patch engine, the manifest layer, account import/export |
-| `vendor` | imports `vendor/workbuddy-1.0.23/lib/index.js` and mounts it with `ctx.plugin()` | the vendored copy (already patched) plus the same account surfaces |
+| `vendor` | imports `vendor/workbuddy-1.0.27/lib/index.js` and mounts it with `ctx.plugin()` | the vendored copy (already patched) plus the same account surfaces |
 | `gateway` | writes a `workbuddy-gw` provider into `llm-pi-ai` pointing at buddy-switch | the probe and the profile edit — accounts, refresh, check-in and the upstream fingerprint sanitizer stay in buddy-switch |
 
 Verified in this deployment: with the upstream bundle disabled, `vendor.state` reaches
