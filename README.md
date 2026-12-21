@@ -146,6 +146,8 @@ There are only two ways out, and both are your call: move to a provider release 
 - **Settings → WorkBuddy Kit**: the same account surface as the card — sign-in and logout per region, the account list (edition, expiry, balance, an expandable per-package credits breakdown, nearest expiring package), JSON import and export — plus model scope (free / all), per-model switches, enable/disable all, auto check-in, per-region connectivity test, and the headroom tiers. Upstream's browser half is not part of the `vendor` copy, so this section is registered by this bundle (`settings.section` id `workbuddy-kit`, coexisting with upstream's section in companion mode).
 - **Model menu**: one extra row, "Context window headroom", with the three tiers one click away.
 
+Two account semantics, identical in both surfaces: **sign-in** can be used at any time and *adds or updates that account* (merged by uid, other accounts untouched), so several accounts can be added one after another; **sign out** deletes **every** account of that region (credential files and the list). Use the per-account 「删除」 to remove just one.
+
 ## Security boundary
 
 Both local routes pass two gates, the same ones the provider puts on its own routes:
