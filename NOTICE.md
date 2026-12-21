@@ -20,9 +20,10 @@ rewrites two small, anchored regions of its compiled host bundle (see
 
 ## Vendored copy
 
-`vendor/workbuddy-1.0.23/` contains upstream's compiled host half, copied from
-the MIT-licensed release and patched in place with this bundle's three fixes
-before being committed. `vendor/workbuddy-1.0.23/VENDOR.json` records the exact
+`vendor/workbuddy-1.0.27/` contains upstream's compiled host half, copied from
+the MIT-licensed release and patched in place with this bundle's two source transforms
+(`hostContract` is upstream since 1.0.25)
+before being committed. `vendor/workbuddy-1.0.27/VENDOR.json` records the exact
 provenance, the patches, and what is deliberately not vendored. Its LICENSE file
 is kept beside the code.
 
