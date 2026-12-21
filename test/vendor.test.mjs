@@ -20,7 +20,7 @@ test('the vendored copy is present and self-describing', () => {
   assert.equal(info.version, '1.0.27')
   assert.equal(info.license, 'MIT')
   assert.match(info.source, /Faide-cyber\/dsh-workbuddy/)
-  assert.deepEqual(info.patches.sort(), ['contextHeadroom', 'hostContract', 'outputCap'])
+  assert.deepEqual(info.patches.sort(), ['contextHeadroom', 'hostContract', 'modelSurface', 'outputCap'])
 
   const entry = join(packageDir, VENDOR_DIR, 'lib', 'index.js')
   assert.ok(existsSync(entry), `${entry} exists`)
@@ -28,7 +28,7 @@ test('the vendored copy is present and self-describing', () => {
   // The bundle's patch markers must be present in the vendored copy: this mode
   // exists precisely because it ships the fixes, not pristine upstream code.
   const source = readFileSync(entry, 'utf8')
-  for (const marker of ['contextWindowHeadroom:', 'clampOutputTokens(', 'requestImageBudgetCount:']) {
+  for (const marker of ['contextWindowHeadroom:', 'clampOutputTokens(', 'requestImageBudgetCount:', 'setModelImages', 'imagesDisabled']) {
     assert.ok(source.includes(marker), `vendored bundle carries ${marker}`)
   }
 })
