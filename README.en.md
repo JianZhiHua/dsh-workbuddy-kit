@@ -54,10 +54,18 @@ With **no build step**, **zero runtime dependencies**, and **no external upstrea
 ### 1. Install the plugin
 
 ```sh
-dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
+# Way 1 (recommended; no git needed):
+dsh plugin --profile web add https://codeload.github.com/JianZhiHua/dsh-workbuddy-kit/tar.gz/refs/heads/main
+
+# Pin a commit (replace <commit> with the full sha, e.g. cafda8416bfa697a44380f11257b081165aafe1a):
+dsh plugin --profile web add https://codeload.github.com/JianZhiHua/dsh-workbuddy-kit/tar.gz/<commit>
+
+# Way 2 (requires git on PATH): the github: shorthand is a git clone and fails without git.
 ```
 
 Once installed, the built-in provider starts automatically — no extra packages or mode configuration are needed.
+
+> Why not `github:JianZhiHua/dsh-workbuddy-kit`? That is pnpm's git shorthand and needs a `git` executable (often missing on Windows: `'git' is not recognized` / `Failed to resolve git dependency`). The tarball URLs above download the source archive over HTTPS — no git, no build scripts. The package is not on npm yet (`dsh-workbuddy-kit` is unclaimed), so the bare package name will not resolve.
 
 > If you previously installed a legacy `dsh-workbuddy` package, disable or uninstall it so routes do not conflict.
 
