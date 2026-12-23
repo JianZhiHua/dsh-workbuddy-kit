@@ -54,10 +54,20 @@
 ### 1. 安装插件
 
 ```sh
-dsh plugin --profile web add github:JianZhiHua/dsh-workbuddy-kit
+# 方式一（推荐，不依赖 git）：
+dsh plugin --profile web add https://codeload.github.com/JianZhiHua/dsh-workbuddy-kit/tar.gz/refs/heads/main
+
+# 锁定某个提交（把 <commit> 换成完整 sha，例：cafda8416bfa697a44380f11257b081165aafe1a）：
+dsh plugin --profile web add https://codeload.github.com/JianZhiHua/dsh-workbuddy-kit/tar.gz/<commit>
+
+# 方式二（需要本机有 git）：github: 简写等价于 git clone，没装 git 会直接失败。
 ```
 
 安装完成后插件会自动注册并启动内置核心，无需额外配置模式。
+
+> 为什么不用 `github:JianZhiHua/dsh-workbuddy-kit`：那是 pnpm 的 git 简写，要求本机有 `git` 可执行文件（Windows 上很常见没装，报 `'git' 不是内部或外部命令` 或 `Failed to resolve git dependency`）。上面两条 tarball URL 走 HTTPS 直接下载源码包，不需要 git，也不需要构建脚本。
+>
+> 还没有发布到 npm（`dsh-workbuddy-kit` 在 npm 上未被占用），所以不能只写包名。
 
 > 如果此前机器上曾安装过旧版 `dsh-workbuddy`，请先将其停用或卸载，以免重复注册相同路由。
 
